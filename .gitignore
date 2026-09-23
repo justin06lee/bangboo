@@ -1,0 +1,11 @@
+# build output
+/build/
+
+# a workspace pointing at a local hollow checkout, made by the Makefile
+go.work
+go.work.sum
+
+# os / editor junk
+.DS_Store
+.idea/
+.vscode/
