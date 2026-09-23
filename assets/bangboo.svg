@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400" width="800" height="400">
+  <defs>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#8fb4ff" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#8fb4ff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="400" rx="28" fill="#0b0c10"/>
+
+  <!-- the edge of a hollow, behind: where it is going -->
+  <circle cx="215" cy="215" r="170" fill="none" stroke="#1d2030" stroke-width="3" stroke-dasharray="22 34 80 24 10 28" stroke-linecap="round"/>
+  <circle cx="215" cy="215" r="150" fill="#05060a"/>
+  <circle cx="215" cy="215" r="150" fill="none" stroke="#3a3f52" stroke-width="8"/>
+  <circle cx="215" cy="215" r="130" fill="url(#glow)"/>
+
+  <!-- the bangboo: a small robot with long ears -->
+  <g>
+    <rect x="160" y="62" width="30" height="92" rx="15" fill="#d9dce6" transform="rotate(-10 175 150)"/>
+    <rect x="168" y="76" width="14" height="66" rx="7" fill="#aeb3c4" transform="rotate(-10 175 150)"/>
+    <rect x="240" y="62" width="30" height="92" rx="15" fill="#d9dce6" transform="rotate(10 255 150)"/>
+    <rect x="248" y="76" width="14" height="66" rx="7" fill="#aeb3c4" transform="rotate(10 255 150)"/>
+    <rect x="146" y="132" width="138" height="112" rx="48" fill="#e9eaf0"/>
+    <rect x="164" y="166" width="102" height="44" rx="22" fill="#11131b"/>
+    <rect x="186" y="178" width="16" height="20" rx="8" fill="#8fb4ff"/>
+    <rect x="228" y="178" width="16" height="20" rx="8" fill="#8fb4ff"/>
+    <rect x="176" y="248" width="78" height="62" rx="24" fill="#d9dce6"/>
+    <circle cx="215" cy="274" r="9" fill="#f2b04c"/>
+    <rect x="170" y="306" width="34" height="18" rx="9" fill="#aeb3c4"/>
+    <rect x="226" y="306" width="34" height="18" rx="9" fill="#aeb3c4"/>
+  </g>
+
+  <text x="416" y="204" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="64" fill="#e9eaf0" letter-spacing="4">bangboo</text>
+  <text x="419" y="246" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" fill="#6f7690" letter-spacing="1">goes into the hollow for you</text>
+</svg>
