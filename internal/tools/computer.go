@@ -192,6 +192,9 @@ func runComputer(ctx context.Context, s *Session, raw json.RawMessage) (Result, 
 		}
 		in = &api.Input{Action: api.InputType, Text: a.Text}
 		did = fmt.Sprintf("typed %d characters", len([]rune(a.Text)))
+		if strings.Contains(a.Text, "{{") {
+			did = "typed it, with the secrets filled in by the host"
+		}
 		settle = 700
 
 	case "key":

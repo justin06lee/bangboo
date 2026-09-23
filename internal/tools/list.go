@@ -10,6 +10,8 @@ How to work:
 3. For anything visual, or any app that is not a web page, use the computer tool: it answers every action with a fresh screenshot. Coordinates are pixels in the screenshots it returns.
 4. For work a command line does better — installing things, files, scripts, downloads — use shell.
 5. When you are done, desk_close the desk unless the user wants it kept. Desks hold memory on someone's machine.
+6. To log in, never ask the user for a password: the secrets tool lists the credentials they have stored, and you type placeholders such as {{github.username}}, {{github}} (the password) and {{github.totp}} (the current 2FA code) with browser_type or the computer tool. The host fills them in and they never reach you; a secret bound to a site is refused anywhere else.
+7. When a step needs the user — a CAPTCHA, a code sent to their phone, a payment to confirm, a login with no stored secret — give them the link from desk_view. They can watch and take the desk over; while they have it, your actions wait, and screenshots and reads still work, so look again until they hand it back.
 
 Keys use xdotool names: Return, Tab, Escape, BackSpace, Delete, Page_Down, ctrl+l, ctrl+shift+t, alt+F4, super.`
 
@@ -64,11 +66,33 @@ var all = []Tool{
 		run:         runDeskClose,
 	},
 	{
+		Name:  "secrets",
+		Title: "Stored secrets",
+		Description: "The credentials the user has stored on each host, by name: which account, which fields, and which sites each may be typed into. Never their values — you type placeholders instead " +
+			"({{name}} for the password, {{name.username}}, {{name.totp}} for the current 2FA code, {{name.FIELD}}) and the host fills them in. Check here before asking the user for a login.",
+		InputSchema: obj(map[string]any{}),
+		Annotations: map[string]any{"readOnlyHint": true},
+		run:         runSecrets,
+	},
+	{
+		Name:  "desk_view",
+		Title: "Live view link",
+		Description: "A link for the user to watch a desk live in their browser and take it over with their own mouse and keyboard. Give it to them when a step needs a person — a CAPTCHA, a code on their phone, " +
+			"a payment to confirm, a login with no stored secret — or when they want to watch. While they have the desk your actions on it are refused until they hand it back; screenshots and reads still work, so wait and look. " +
+			"The link opens once, within 15 minutes, on a machine that reaches the host. With all set, it shows every desk on the host.",
+		InputSchema: obj(map[string]any{
+			"desk": deskArg,
+			"all":  flag("Link to every desk on the host instead of one."),
+		}),
+		Annotations: map[string]any{"readOnlyHint": true},
+		run:         runDeskView,
+	},
+	{
 		Name:  "computer",
 		Title: "Use the screen",
 		Description: "See and drive the desk's screen with the mouse and keyboard. Every action except cursor_position answers with a screenshot taken once the screen has settled, so you see its effect straight away. " +
 			"Coordinates are pixels in these screenshots. Actions: screenshot; left_click, right_click, middle_click, double_click, triple_click (at coordinate, or where the pointer is; text holds modifiers such as shift); " +
-			"mouse_move; left_click_drag (start_coordinate to coordinate); left_mouse_down / left_mouse_up; scroll (scroll_direction, scroll_amount, at coordinate); type (text); key (text, xdotool names like Return or ctrl+l); " +
+			"mouse_move; left_click_drag (start_coordinate to coordinate); left_mouse_down / left_mouse_up; scroll (scroll_direction, scroll_amount, at coordinate); type (text, which may hold secret placeholders like {{github}}); key (text, xdotool names like Return or ctrl+l); " +
 			"hold_key (text, duration); wait (duration seconds, then a screenshot); zoom (region [x1,y1,x2,y2], a magnified picture for small text — its coordinates are not clickable); cursor_position. " +
 			"Click the middle of what you want. Before typing, click the field so it has focus. For web pages the browser tools are usually better.",
 		InputSchema: computerSchema,
@@ -117,10 +141,11 @@ var all = []Tool{
 		Name:  "browser_type",
 		Title: "Type into a field",
 		Description: "Click a numbered field from the last read and type into it — replacing what is there unless clear is false — then press Enter if submit is true. " +
+			"For logins, type placeholders from the secrets tool — {{name.username}}, {{name}} for the password, {{name.totp}} for the current code — and the host fills them in without you ever seeing them. " +
 			"Answers with the page afterwards, renumbered.",
 		InputSchema: obj(map[string]any{
 			"index":      num("The field's number."),
-			"text":       str("What to type."),
+			"text":       str("What to type. {{name}}, {{name.username}}, {{name.totp}} and {{name.FIELD}} are filled in from the user's stored secrets; \\{{ types the braces themselves."),
 			"clear":      flag("Replace the field's current contents (default true)."),
 			"submit":     flag("Press Enter afterwards, e.g. to search or log in (default false)."),
 			"screenshot": flag("Also return a screenshot."),
@@ -143,7 +168,8 @@ var all = []Tool{
 		Name:  "shell",
 		Title: "Run a command",
 		Description: "Run a shell command on the desk as its user (bot, with passwordless sudo; the package manager is apk) and return exit status, stdout and stderr. " +
-			"The display is set, so a GUI program appears on the screen — start those with background: true. Waits up to timeout_s (default 60, at most 600).",
+			"The display is set, so a GUI program appears on the screen — start those with background: true. Waits up to timeout_s (default 60, at most 600). " +
+			"Secrets stored for anywhere (API tokens) can be used as placeholders, e.g. curl -H 'Authorization: Bearer {{github-api.token}}'; site-bound logins cannot go into commands. Secret values in the output come back as their placeholders.",
 		InputSchema: obj(map[string]any{
 			"command":    str("A command line for /bin/sh."),
 			"timeout_s":  num("Seconds to wait before killing it (default 60)."),
