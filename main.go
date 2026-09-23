@@ -12,9 +12,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -27,6 +29,7 @@ import (
 	"github.com/justin06lee/bangboo/internal/tools"
 	"github.com/justin06lee/hollow/api"
 	"github.com/justin06lee/hollow/client"
+	"github.com/justin06lee/hollow/secrets"
 )
 
 var version = ""
@@ -70,6 +73,12 @@ hosts:
   bangboo host code NAME               print a host's connect code, e.g. for HOLLOW_CONNECT
   bangboo host scan [--json]           find hollows on your makima and Tailscale networks
 
+you:
+  bangboo view [DESK] [--host H] [--print]   watch desks live in your browser, and take one over
+  bangboo secret set NAME [flags]      store a login agents type as {{NAME}}; asks without echo
+  bangboo secret ls | rm NAME | import FILE.csv
+                                       see "bangboo secret" for the rest
+
   bangboo status                       hosts and desks at a glance
   bangboo version
 
@@ -100,6 +109,10 @@ func main() {
 		err = cmdHost(ctx, args)
 	case "status":
 		err = cmdStatus(ctx)
+	case "view", "watch":
+		err = cmdView(ctx, args)
+	case "secret", "secrets", "vault":
+		err = cmdSecret(ctx, args)
 	case "version", "-v", "--version":
 		fmt.Println("bangboo", version)
 	case "help", "-h", "--help":
@@ -479,4 +492,148 @@ func cmdStatus(ctx context.Context) error {
 		fmt.Println(c.Text)
 	}
 	return nil
+}
+
+// cmdSecret fills the vaults of the hosts bangboo knows: every one of them,
+// unless --host names one, so a login works whichever host a desk is on.
+func cmdSecret(ctx context.Context, args []string) error {
+	reg, err := registry()
+	if err != nil {
+		return err
+	}
+	return secrets.Main(ctx, secrets.Env{
+		Prog:     "bangboo",
+		HostFlag: true,
+		Hosts: func(ctx context.Context, name string) ([]secrets.Host, error) {
+			var names []string
+			if name != "" {
+				if _, ok := reg.Get(name); !ok {
+					return nil, fmt.Errorf("no host called %q", name)
+				}
+				names = []string{name}
+			} else {
+				for _, h := range reg.List() {
+					names = append(names, h.Name)
+				}
+			}
+			if len(names) == 0 {
+				return nil, errors.New("bangboo knows no hosts yet: bangboo host add CODE, or phaethon host add MACHINE")
+			}
+			var out []secrets.Host
+			for _, n := range names {
+				c, err := reg.Client(n)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, secrets.Host{Name: n, Client: c})
+			}
+			return out, nil
+		},
+	}, args)
+}
+
+// cmdView opens the live view: of one desk, or of every desk on a host.
+func cmdView(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("view", flag.ContinueOnError)
+	host := fs.String("host", "", "the host, when there is more than one")
+	printOnly := fs.Bool("print", false, "print the link instead of opening it")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: bangboo view [DESK] [--host H] [--print]\n\nOpens the live view in your browser: every desk on the host, or one desk (host/id,\nan id, or a name). Click into a desk's screen to take it over; agents wait until\nyou hand it back.")
+		fs.PrintDefaults()
+	}
+	var pos []string
+	rest := args
+	for {
+		if err := fs.Parse(rest); err != nil {
+			return err
+		}
+		if fs.NArg() == 0 {
+			break
+		}
+		pos = append(pos, fs.Arg(0))
+		rest = fs.Args()[1:]
+	}
+	if len(pos) > 1 {
+		fs.Usage()
+		return flag.ErrHelp
+	}
+	reg, err := registry()
+	if err != nil {
+		return err
+	}
+	type pick struct{ host, desk string }
+	var picks []pick
+	switch {
+	case len(pos) == 1 && strings.Contains(pos[0], "/"):
+		h, d, _ := strings.Cut(pos[0], "/")
+		picks = []pick{{h, d}}
+	case len(pos) == 1:
+		for _, h := range reg.List() {
+			if *host != "" && h.Name != *host {
+				continue
+			}
+			c, err := reg.Client(h.Name)
+			if err != nil {
+				continue
+			}
+			if d, err := c.Desk(ctx, pos[0]); err == nil {
+				picks = append(picks, pick{h.Name, d.ID})
+			}
+		}
+		if len(picks) == 0 {
+			return fmt.Errorf("no desk %q on any host", pos[0])
+		}
+		if len(picks) > 1 {
+			return fmt.Errorf("%q is on more than one host; say which, as host/id", pos[0])
+		}
+	case *host != "":
+		picks = []pick{{*host, ""}}
+	default:
+		for _, h := range reg.List() {
+			picks = append(picks, pick{h.Name, ""})
+		}
+		if len(picks) == 0 {
+			return errors.New("bangboo knows no hosts yet: bangboo host add CODE, or phaethon host add MACHINE")
+		}
+	}
+	for _, p := range picks {
+		c, err := reg.Client(p.host)
+		if err != nil {
+			return err
+		}
+		u, err := c.ViewURL(ctx, p.desk)
+		if err != nil {
+			return fmt.Errorf("%s: %w", p.host, err)
+		}
+		if *printOnly || !openBrowser(u) {
+			fmt.Println(u)
+		} else {
+			what := "every desk on " + p.host
+			if p.desk != "" {
+				what = p.host + "/" + p.desk
+			}
+			fmt.Printf("opened the live view of %s\n", what)
+		}
+	}
+	if *printOnly {
+		fmt.Fprintln(os.Stderr, "each link opens once, within 15 minutes, on a machine that reaches the host")
+	}
+	return nil
+}
+
+// openBrowser opens a URL in this machine's browser, when it has one.
+func openBrowser(u string) bool {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", u)
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", u)
+	default:
+		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
+			return false
+		}
+		cmd = exec.Command("xdg-open", u)
+	}
+	return cmd.Start() == nil
 }

@@ -295,7 +295,13 @@ func runDeskList(ctx context.Context, s *Session, _ json.RawMessage) (Result, er
 		if r.d.Name != r.d.ID {
 			name = fmt.Sprintf(" %q", r.d.Name)
 		}
-		fmt.Fprintf(&b, "%s %s%s — %s, %s, %dx%d, %d MB, up %s, idle %s\n", mark, r.handle, name, r.d.State, r.d.OS,
+		state := r.d.State
+		if r.d.Paused {
+			state += " (the user has it: wait)"
+		} else if r.d.Watchers > 0 {
+			state += " (the user is watching)"
+		}
+		fmt.Fprintf(&b, "%s %s%s — %s, %s, %dx%d, %d MB, up %s, idle %s\n", mark, r.handle, name, state, r.d.OS,
 			r.d.Width, r.d.Height, r.d.MemMB, since(r.d.Created), since(r.d.LastUsed))
 	}
 	for _, e := range errs {
