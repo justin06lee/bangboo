@@ -1,34 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400" width="800" height="400">
-  <defs>
-    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#8fb4ff" stop-opacity="0.18"/>
-      <stop offset="1" stop-color="#8fb4ff" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <rect width="800" height="400" rx="28" fill="#0b0c10"/>
-
-  <!-- the edge of a hollow, behind: where it is going -->
-  <circle cx="215" cy="215" r="170" fill="none" stroke="#1d2030" stroke-width="3" stroke-dasharray="22 34 80 24 10 28" stroke-linecap="round"/>
-  <circle cx="215" cy="215" r="150" fill="#05060a"/>
-  <circle cx="215" cy="215" r="150" fill="none" stroke="#3a3f52" stroke-width="8"/>
-  <circle cx="215" cy="215" r="130" fill="url(#glow)"/>
-
-  <!-- the bangboo: a small robot with long ears -->
-  <g>
-    <rect x="160" y="62" width="30" height="92" rx="15" fill="#d9dce6" transform="rotate(-10 175 150)"/>
-    <rect x="168" y="76" width="14" height="66" rx="7" fill="#aeb3c4" transform="rotate(-10 175 150)"/>
-    <rect x="240" y="62" width="30" height="92" rx="15" fill="#d9dce6" transform="rotate(10 255 150)"/>
-    <rect x="248" y="76" width="14" height="66" rx="7" fill="#aeb3c4" transform="rotate(10 255 150)"/>
-    <rect x="146" y="132" width="138" height="112" rx="48" fill="#e9eaf0"/>
-    <rect x="164" y="166" width="102" height="44" rx="22" fill="#11131b"/>
-    <rect x="186" y="178" width="16" height="20" rx="8" fill="#8fb4ff"/>
-    <rect x="228" y="178" width="16" height="20" rx="8" fill="#8fb4ff"/>
-    <rect x="176" y="248" width="78" height="62" rx="24" fill="#d9dce6"/>
-    <circle cx="215" cy="274" r="9" fill="#f2b04c"/>
-    <rect x="170" y="306" width="34" height="18" rx="9" fill="#aeb3c4"/>
-    <rect x="226" y="306" width="34" height="18" rx="9" fill="#aeb3c4"/>
-  </g>
-
-  <text x="416" y="204" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="64" fill="#e9eaf0" letter-spacing="4">bangboo</text>
-  <text x="419" y="246" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" fill="#6f7690" letter-spacing="1">goes into the hollow for you</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>bangboo</title>
+  <g transform="scale(0.5)"><g transform="translate(0.000000,2048.000000) scale(0.100000,-0.100000)"><path fill="#0e242e" d="M6495 20469 c-2008 -36 -3175 -201 -4035 -569 -1444 -618 -2129 -1772 -2349 -3955 -99 -978 -111 -1594 -111 -5705 0 -4111 12 -4727 111 -5705 275 -2727 1298 -3924 3704 -4329 697 -117 1473 -172 2765 -196 696 -13 6624 -13 7320 0 2114 39 3244 195 4120 570 1444 618 2129 1772 2349 3955 99 978 111 1594 111 5705 0 4111 -12 4727 -111 5705 -275 2727 -1298 3924 -3704 4329 -697 117 -1473 172 -2765 196 -616 11 -6773 11 -7405 -1z"/></g></g>
+  <g transform="scale(0.816587)"><g transform="translate(0.000000,1254.000000) scale(0.100000,-0.100000)"><path fill="#cffb42" fill-rule="evenodd" d="M8688 8080 c-527 -51 -934 -289 -1324 -777 -279 -348 -362 -945 -215 -1544 110 -446 436 -840 858 -1035 295 -136 528 -188 833 -188 323 0 530 43 765 158 434 213 766 542 928 919 215 500 149 1217 -155 1671 -125 187 -486 509 -693 618 -245 128 -690 208 -997 178z m302 -680 c264 -30 473 -133 671 -330 677 -673 246 -1824 -716 -1911 -457 -41 -894 207 -1103 626 -254 510 -87 1121 394 1441 216 144 483 205 754 174z M3441 8049 c-398 -42 -655 -162 -997 -464 -302 -267 -381 -388 -473 -732 -68 -249 -76 -305 -76 -523 1 -664 249 -1154 750 -1482 486 -318 1025 -397 1600 -233 274 78 656 343 850 590 310 395 395 849 279 1480 -68 370 -203 629 -436 838 -109 97 -511 381 -606 427 -189 93 -557 133 -891 99z m341 -650 c760 -82 1221 -896 899 -1585 -335 -714 -1266 -884 -1822 -331 -553 549 -404 1464 294 1807 205 101 397 134 629 109z"/></g></g>
 </svg>

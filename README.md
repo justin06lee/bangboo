@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/bangboo.svg" alt="bangboo" width="620" />
+<img src="assets/bangboo.svg" alt="bangboo" width="256" />
 
 # bangboo
 
