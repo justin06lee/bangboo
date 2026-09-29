@@ -147,6 +147,10 @@ func (r *Registry) Add(code, name string) (Host, error) {
 	if strings.ContainsAny(name, "/ ") {
 		return Host{}, fmt.Errorf("host name %q may not contain a slash or a space", name)
 	}
+	// "local" is what the tools call the desktop you are sitting at.
+	if name == "local" {
+		return Host{}, errors.New(`"local" is reserved for the desktop you are sitting at (bangboo local); pick another name with --name`)
+	}
 	local := sameMachine(c.Name)
 	var urls []string
 	for _, u := range c.Addresses() {

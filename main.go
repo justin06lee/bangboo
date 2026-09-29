@@ -73,8 +73,15 @@ hosts:
   bangboo host code NAME               print a host's connect code, e.g. for HOLLOW_CONNECT
   bangboo host scan [--json]           find hollows on your makima and Tailscale networks
 
+for apps (Electron, websites, any language):
+  bangboo gateway [--addr A] [--allow-origin O ...]
+                                       HTTP and WebSocket: the tools, the desks, live views,
+                                       and the <phaethon-desk> web component
+
 you:
   bangboo view [DESK] [--host H] [--print]   watch desks live in your browser, and take one over
+  bangboo local share|unshare|status|check   the desktop you are sitting at, as a desk agents can be
+                                       given for a while (see "bangboo local")
   bangboo secret set NAME [flags]      store a login agents type as {{NAME}}; asks without echo
   bangboo secret ls | rm NAME | import FILE.csv
                                        see "bangboo secret" for the rest
@@ -111,8 +118,12 @@ func main() {
 		err = cmdStatus(ctx)
 	case "view", "watch":
 		err = cmdView(ctx, args)
+	case "gateway":
+		err = cmdGateway(ctx, args)
 	case "secret", "secrets", "vault":
 		err = cmdSecret(ctx, args)
+	case "local":
+		err = cmdLocal(args)
 	case "version", "-v", "--version":
 		fmt.Println("bangboo", version)
 	case "help", "-h", "--help":
@@ -538,7 +549,7 @@ func cmdView(ctx context.Context, args []string) error {
 	host := fs.String("host", "", "the host, when there is more than one")
 	printOnly := fs.Bool("print", false, "print the link instead of opening it")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: bangboo view [DESK] [--host H] [--print]\n\nOpens the live view in your browser: every desk on the host, or one desk (host/id,\nan id, or a name). Click into a desk's screen to take it over; agents wait until\nyou hand it back.")
+		fmt.Fprintln(os.Stderr, "usage: bangboo view [DESK] [--host H] [--print]\n\nOpens the live view in your browser: every desk on the host, or one desk (host/id,\nan id, or a name). Click into a desk's screen to take it over; agents wait until\nyou hand it back.\n\n\"bangboo view local\" shows the desktop you are sitting at, until you press Ctrl-C.")
 		fs.PrintDefaults()
 	}
 	var pos []string
@@ -556,6 +567,9 @@ func cmdView(ctx context.Context, args []string) error {
 	if len(pos) > 1 {
 		fs.Usage()
 		return flag.ErrHelp
+	}
+	if len(pos) == 1 && (pos[0] == "local" || pos[0] == "local/desktop") {
+		return viewLocal(ctx, *printOnly)
 	}
 	reg, err := registry()
 	if err != nil {

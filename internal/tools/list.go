@@ -13,7 +13,9 @@ How to work:
 6. To log in, never ask the user for a password: the secrets tool lists the credentials they have stored, and you type placeholders such as {{github.username}}, {{github}} (the password) and {{github.totp}} (the current 2FA code) with browser_type or the computer tool. The host fills them in and they never reach you; a secret bound to a site is refused anywhere else.
 7. When a step needs the user — a CAPTCHA, a code sent to their phone, a payment to confirm, a login with no stored secret — give them the link from desk_view. They can watch and take the desk over; while they have it, your actions wait, and screenshots and reads still work, so look again until they hand it back.
 
-Keys use xdotool names: Return, Tab, Escape, BackSpace, Delete, Page_Down, ctrl+l, ctrl+shift+t, alt+F4, super.`
+8. The user may share their own desktop with you (host "local" in hosts and desk_list; desk_new host=local attaches it). That is their real machine, not a VM: be careful, leave alone what you did not open, and expect the browser tools, recording and secret placeholders not to work there. If they take it over, wait.
+
+Keys use xdotool names: Return, Tab, Escape, BackSpace, Delete, Page_Down, ctrl+l, ctrl+shift+t, alt+F4, super (the Command key on a Mac).`
 
 var all = []Tool{
 	{
@@ -30,10 +32,10 @@ var all = []Tool{
 		Title: "New desk",
 		Description: "Start a desk — a Linux VM with a 1280x800 screen, Chromium, a terminal, python3 and git — wait until it can be driven, and make it the current desk. " +
 			"Answers with its first screenshot. If a desk with the given name is already running anywhere, it is reattached instead. " +
-			"The host is picked automatically (the one with most free memory) unless you name one.",
+			"The host is picked automatically (the one with most free memory) unless you name one. host=local is different: it attaches the user's own desktop instead of starting anything, and only works while they have shared it.",
 		InputSchema: obj(map[string]any{
 			"name":   str("A name to find this desk by later, e.g. \"research\". Optional; reusing a running desk's name reattaches to it."),
-			"host":   str("Which host to start it on (see hosts). Optional."),
+			"host":   str("Which host to start it on (see hosts). Optional. \"local\" is the user's own desktop, if they have shared it."),
 			"os":     str("Guest OS. Only \"linux\" for now."),
 			"mem_mb": num("Memory in MB (default 768; 512 is plenty without a browser, 1536+ for heavy web apps)."),
 			"cpus":   num("Virtual CPUs (default 2)."),
@@ -167,7 +169,7 @@ var all = []Tool{
 	{
 		Name:  "shell",
 		Title: "Run a command",
-		Description: "Run a shell command on the desk as its user (bot, with passwordless sudo; the package manager is apk) and return exit status, stdout and stderr. " +
+		Description: "Run a shell command on the desk as its user (bot, with passwordless sudo; the package manager is apk; on the user's own desktop it is them, in their home directory) and return exit status, stdout and stderr. " +
 			"The display is set, so a GUI program appears on the screen — start those with background: true. Waits up to timeout_s (default 60, at most 600). " +
 			"Secrets stored for anywhere (API tokens) can be used as placeholders, e.g. curl -H 'Authorization: Bearer {{github-api.token}}'; site-bound logins cannot go into commands. Secret values in the output come back as their placeholders.",
 		InputSchema: obj(map[string]any{

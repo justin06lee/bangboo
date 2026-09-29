@@ -44,7 +44,7 @@ func runShell(ctx context.Context, s *Session, raw json.RawMessage) (Result, err
 	if a.TimeoutS > 600 {
 		a.TimeoutS = 600
 	}
-	res, err := t.c.Exec(ctx, t.id, api.Exec{Cmd: a.Command, Shell: true, Detach: a.Background, Dir: a.Cwd, TimeoutMS: a.TimeoutS * 1000})
+	res, err := t.d.Exec(ctx, api.Exec{Cmd: a.Command, Shell: true, Detach: a.Background, Dir: a.Cwd, TimeoutMS: a.TimeoutS * 1000})
 	if err != nil {
 		return Result{}, err
 	}
@@ -97,7 +97,7 @@ func runFileRead(ctx context.Context, s *Session, raw json.RawMessage) (Result, 
 	if err != nil {
 		return Result{}, err
 	}
-	rc, err := t.c.GetFile(ctx, t.id, a.Path)
+	rc, err := t.d.GetFile(ctx, a.Path)
 	if err != nil {
 		return Result{}, err
 	}
@@ -150,7 +150,7 @@ func runFileWrite(ctx context.Context, s *Session, raw json.RawMessage) (Result,
 	if err != nil {
 		return Result{}, err
 	}
-	if err := t.c.PutFile(ctx, t.id, a.Path, strings.NewReader(a.Content)); err != nil {
+	if err := t.d.PutFile(ctx, a.Path, strings.NewReader(a.Content)); err != nil {
 		return Result{}, err
 	}
 	return ok(text("wrote %d bytes to %s", len(a.Content), a.Path))
@@ -186,7 +186,7 @@ func runFileUpload(ctx context.Context, s *Session, raw json.RawMessage) (Result
 	if err != nil {
 		return Result{}, err
 	}
-	if err := t.c.PutFile(ctx, t.id, a.Path, f); err != nil {
+	if err := t.d.PutFile(ctx, a.Path, f); err != nil {
 		return Result{}, err
 	}
 	return ok(text("copied %s (%d bytes) to %s on %s", a.LocalPath, st.Size(), a.Path, t.handle()))
@@ -210,7 +210,7 @@ func runFileDownload(ctx context.Context, s *Session, raw json.RawMessage) (Resu
 	if a.LocalPath == "" {
 		a.LocalPath = filepath.Join(localDir(t.host+"-"+t.id), filepath.Base(a.Path))
 	}
-	rc, err := t.c.GetFile(ctx, t.id, a.Path)
+	rc, err := t.d.GetFile(ctx, a.Path)
 	if err != nil {
 		return Result{}, err
 	}
@@ -253,7 +253,7 @@ func runWindows(ctx context.Context, s *Session, raw json.RawMessage) (Result, e
 		if a.Close != "" {
 			act, id = "close", a.Close
 		}
-		if err := t.c.WindowAction(ctx, t.id, api.WindowAction{ID: id, Action: act}); err != nil {
+		if err := t.d.WindowAction(ctx, api.WindowAction{ID: id, Action: act}); err != nil {
 			return Result{}, err
 		}
 		img, err := s.shot(ctx, t, 1000)
@@ -262,7 +262,7 @@ func runWindows(ctx context.Context, s *Session, raw json.RawMessage) (Result, e
 		}
 		return ok(text("%sd window %s", strings.TrimSuffix(act, "e"), id), img)
 	}
-	list, err := t.c.Windows(ctx, t.id)
+	list, err := t.d.Windows(ctx)
 	if err != nil {
 		return Result{}, err
 	}
@@ -300,12 +300,12 @@ func runClipboard(ctx context.Context, s *Session, raw json.RawMessage) (Result,
 		return Result{}, err
 	}
 	if a.Text != nil {
-		if err := t.c.SetClipboard(ctx, t.id, *a.Text); err != nil {
+		if err := t.d.SetClipboard(ctx, *a.Text); err != nil {
 			return Result{}, err
 		}
 		return ok(text("the clipboard now holds %d characters; ctrl+v pastes them", len([]rune(*a.Text))))
 	}
-	got, err := t.c.Clipboard(ctx, t.id)
+	got, err := t.d.Clipboard(ctx)
 	if err != nil {
 		return Result{}, err
 	}
@@ -336,7 +336,7 @@ func runRecordStart(ctx context.Context, s *Session, raw json.RawMessage) (Resul
 	if a.FPS <= 0 {
 		a.FPS = 10
 	}
-	if err := t.c.RecordStart(ctx, t.id, a.FPS); err != nil {
+	if err := t.d.RecordStart(ctx, a.FPS); err != nil {
 		return Result{}, err
 	}
 	return ok(text("recording %s at %d fps; record_stop saves the video", t.handle(), a.FPS))
@@ -356,7 +356,7 @@ func runRecordStop(ctx context.Context, s *Session, raw json.RawMessage) (Result
 	if err != nil {
 		return Result{}, err
 	}
-	data, err := t.c.RecordStop(ctx, t.id)
+	data, err := t.d.RecordStop(ctx)
 	if err != nil {
 		return Result{}, err
 	}

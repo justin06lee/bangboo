@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	deskpkg "github.com/justin06lee/bangboo/internal/desk"
 	"github.com/justin06lee/hollow/api"
 )
 
@@ -119,12 +120,19 @@ func runDeskView(ctx context.Context, s *Session, args json.RawMessage) (Result,
 		if err != nil {
 			return Result{}, err
 		}
-		desk := t.id
+		if isLocal(t.handle()) {
+			return ok(text("That is the user's own desktop, and they are at it: it is already in front of them. " +
+				"If they want to watch or drive it from a browser or another app, `bangboo view local` opens it."))
+		}
+		v, isViewer := t.d.(deskpkg.Viewer)
+		if !isViewer {
+			return Result{}, fmt.Errorf("desk %s has no live view", t.handle())
+		}
 		what = "desk " + t.handle()
 		if a.All {
-			desk, what = "", "every desk on "+t.host
+			what = "every desk on " + t.host
 		}
-		if url, err = t.c.ViewURL(ctx, desk); err != nil {
+		if url, err = v.ViewURL(ctx, a.All); err != nil {
 			return Result{}, err
 		}
 	}

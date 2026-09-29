@@ -95,6 +95,53 @@ through a CAPTCHA, a code sent to your phone, or a payment to confirm. The
 agent's `desk_view` tool gives you the same link when it needs you. A link
 opens once, within fifteen minutes, on any machine that reaches the host.
 
+## Your own desktop
+
+A desk is a VM, so nothing an agent does on one touches your machine. Sometimes
+you want the real thing: your logged-in browser, an app that only runs here, or
+just a look at your own screen from a browser or another app. That is the desk
+called `local`: this machine's screen, pointer and keyboard, with no VM and no
+hollow host in between.
+
+```sh
+bangboo view local             # your desktop, live, in a browser; click into it to drive it
+bangboo local check            # one frame and the pointer: does it work on this machine?
+bangboo local share --for 2h   # let agents use it: the screen, pointer and keyboard
+bangboo local share --shell --files    # ... and commands, and files
+bangboo local unshare          # take it back
+```
+
+**You always have it. An agent has it only when you say so.** Nothing an agent
+can call widens a share; you run `bangboo local share`, for the time you name
+(an hour unless you say, a day at most) and for the parts you name: the screen,
+plus `--shell` for commands and `--files` for files. While it is shared it
+appears as `local/desktop` in `desk_list` and `hosts`, and `desk_new host=local`
+attaches it. A person at the desk always wins: an agent's actions are refused
+while you have used the desk in the last minute, and it can still look.
+`desk_close` ends the share.
+
+This is consent, not a sandbox. An agent that can see your screen and use your
+keyboard can open a terminal, so `--shell` and `--files` keep a well-behaved
+agent to what you gave it and no more. Share it with agents you would let sit
+at your machine.
+
+What works on it: screenshots, clicks, drags, scrolling, keys, typing, windows
+and the clipboard, and with a share that says so, commands and files. What does
+not: the browser tools (use `computer` on whichever browser is open), recording,
+and `{{secret}}` placeholders, which are filled in by a hollow host. Only the
+main display is driven.
+
+- **macOS** needs a cgo build (`make` does it; it needs the Xcode command line
+  tools) and two permissions in System Settings > Privacy & Security: Screen
+  Recording and Accessibility, granted to the app that runs bangboo (your
+  terminal, or the agent harness), which then has to be quit and reopened. When
+  one is missing bangboo says which and for what.
+- **Linux** needs an X11 session (`DISPLAY`), and `xdotool` for typing and
+  `xclip` for the clipboard. Wayland sessions are not driven yet.
+
+To put your desktop in another app, embed `local/desktop`: see
+[Embedding](#embedding).
+
 ## Give it to an agent
 
 phaethon registers it everywhere. By hand, it is a stdio MCP server:
@@ -170,11 +217,186 @@ comma-separated numbers are a list. You can also pass one JSON object, or
 printed. `--json` prints the raw result. The current desk is remembered
 between calls, and `BANGBOO_DESK` or `--desk=` overrides it.
 
+## Embedding
+
+`bangboo gateway` serves bangboo over HTTP and WebSocket, so an Electron app, a
+website or a program in any language can use the tools and show a desk live:
+VM desks on your hollow hosts, and your own desktop as `local/desktop`.
+
+```sh
+bangboo gateway                                   # http://127.0.0.1:7077
+bangboo gateway --addr 127.0.0.1:7391 --allow-origin http://localhost:3000
+```
+
+The first run makes a master token in `~/.config/bangboo/gateway.token`,
+readable by you only (`BANGBOO_HOME` moves it). The gateway prints where the
+token is and never the token. It stops cleanly on Ctrl-C, handing back any desk
+a person had taken over.
+
+**Mint an embed token from your backend.** A page never gets the master token.
+It gets an embed token: good for one desk, for a while (`ttl_s`, 900 seconds
+unless you say, 12 hours at most), and it works until it expires, so a page can
+reload. `desk` is `host/id`, a name, or `local/desktop`. Set `view_only` for a
+token that can watch and not touch.
+
+```sh
+curl -s -X POST http://127.0.0.1:7077/v1/embed \
+  -H "Authorization: Bearer $(cat ~/.config/bangboo/gateway.token)" \
+  -d '{"desk": "tenet/ab12cd", "ttl_s": 900, "view_only": false}'
+# {"url": "http://127.0.0.1:7077/embed/desk?desk=tenet%2Fab12cd&t=bbe_…",
+#  "token": "bbe_…", "expires": "2026-09-28T21:52:40Z", …}
+```
+
+**Drop the component into a page.** It is one file with no dependencies, served
+by the gateway, and draws the desk on a canvas and sends your pointer and
+keyboard back:
+
+```html
+<script src="http://127.0.0.1:7077/embed/phaethon-desk.js"></script>
+<phaethon-desk src="http://127.0.0.1:7077" desk="tenet/ab12cd" token="bbe_…" controls
+               style="width: 100%; height: 480px"></phaethon-desk>
+```
+
+| Attribute | |
+|---|---|
+| `src` | The gateway's URL. Default: the page's own origin. |
+| `desk` | `host/id` from `GET /v1/desks`, or `local/desktop`. |
+| `token` | An embed token. A master token also works on a page you trust on the same machine: the element trades it for an embed token itself, so it never goes in a URL. |
+| `view-only` | Watch, do not touch. |
+| `fps` · `quality` · `max-w` | Stream settings: 1 to 30 frames a second, JPEG quality 10 to 95, widest frame. |
+| `controls` | A bar with the connection state and a Take over / Hand back button. |
+
+It has `takeOver()` and `handBack()` (both return a promise), `focus()` and
+`screenshot()` (a Blob of what is on the canvas). It fires `phaethon-state`
+(`connecting`, `live`, `error` or `closed`), `phaethon-frame`, `phaethon-takeover`
+and `phaethon-notice` on the element. It reconnects with backoff, and gives up
+only when the gateway says it will not let it in: a token that is wrong or
+expired, or for another desk, or a desk that is gone. Its styles live in a
+shadow root, so yours never reach in and its never leak out. The first click,
+key or scroll takes the desk. Hovering does not, so the pointer of a desk
+somebody else may be using never follows your mouse. Closing the page hands the
+desk back. On a Linux desk the Command key does what Control does; on your own
+Mac it stays Command.
+
+**An Electron app.** The main process holds the master token and mints; the
+renderer only ever sees the embed token:
+
+```sh
+bun add -d electron
+```
+
+```js
+// main.js
+const { app, BrowserWindow, ipcMain } = require('electron');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const GATEWAY = 'http://127.0.0.1:7077';
+const master = () => fs.readFileSync(path.join(os.homedir(), '.config/bangboo/gateway.token'), 'utf8').trim();
+
+ipcMain.handle('desk-token', async (_event, desk) => {
+  const res = await fetch(`${GATEWAY}/v1/embed`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${master()}` },
+    body: JSON.stringify({ desk, ttl_s: 3600 }),
+  });
+  if (!res.ok) throw new Error((await res.json()).error);
+  return (await res.json()).token;
+});
+
+app.whenReady().then(() => {
+  const win = new BrowserWindow({
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
+  });
+  win.loadURL('http://localhost:5173'); // your renderer, from a dev server or your own server
+});
+```
+
+```js
+// preload.js: the renderer gets a function that asks for a token, not the master token
+const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('bangboo', { deskToken: (desk) => ipcRenderer.invoke('desk-token', desk) });
+```
+
+```html
+<!-- the renderer -->
+<script src="http://127.0.0.1:7077/embed/phaethon-desk.js"></script>
+<phaethon-desk id="desk" src="http://127.0.0.1:7077" desk="tenet/ab12cd" controls></phaethon-desk>
+<script>
+  bangboo.deskToken('tenet/ab12cd').then((t) => document.getElementById('desk').setAttribute('token', t));
+</script>
+```
+
+```sh
+bangboo gateway --allow-origin http://localhost:5173
+bunx electron .
+```
+
+The renderer needs an origin the gateway knows. A page loaded from `file://` has
+none it can vouch for, so it is refused: serve the renderer over http, or from a
+custom scheme (`--allow-origin app://main`).
+
+**An iframe.** For a page that wants no script of its own, the URL that
+`/v1/embed` answers is a player page: the component, full bleed, for one desk.
+
+```html
+<iframe src="http://127.0.0.1:7077/embed/desk?desk=tenet%2Fab12cd&t=bbe_…"
+        style="width: 100%; height: 480px; border: 0"></iframe>
+```
+
+```sh
+bangboo gateway --allow-origin https://app.example.com
+```
+
+The player can be framed by the gateway's own pages and by the origins you
+named, and by nothing else (`Content-Security-Policy: frame-ancestors`). It
+posts `phaethon-state`, `phaethon-takeover` and `phaethon-notice` to the page
+around it, and takes `{target: 'phaethon-desk', cmd: 'takeover' | 'handback' | 'focus'}`
+from it. `examples/` has both as plain HTML.
+
+**The rest of the API.** Everything is JSON, with `Authorization: Bearer <master token>`.
+
+| Route | |
+|---|---|
+| `GET /v1/tools` | The tools, as `bangboo tools --json` prints them. |
+| `POST /v1/call/{tool}` | Run one; the body is its arguments, the answer is its result. Each `X-Bangboo-Session` value has its own current desk, in memory only. An agent reaching `local/desktop` here is the same gated agent as over MCP. |
+| `GET /v1/desks` | Every desk on every host, and `local/desktop`, with its state, OS, size, whether a person has it and how many are watching. |
+| `POST /v1/embed` | An embed token for one desk. |
+| `GET /v1/desks/{host}/{id}/screenshot` | PNG, or `?format=jpeg&quality=&max_w=`. |
+| `POST /v1/desks/{host}/{id}/pause` | `{"paused": true}` takes the desk from agents, `false` gives it back. |
+| `GET /v1/desks/{host}/{id}/stream` | A WebSocket, with the embed token (or the master token in a header) and `?fps=&quality=&max_w=&input=0`. |
+
+The stream is hollow's: the desk sends a JSON `hello` when its size changes,
+then a JPEG for every change and one every five seconds regardless; you send
+`{"t": "move" | "down" | "up" | "wheel" | "key" | "type" | "paste", …}` in the
+desk's own pixels. The gateway adds `os`, `input` and `held` to the hello, and
+`{"t": "takeover"}` and `{"t": "handback"}`. A desk taken over this way is given
+back when the socket closes.
+
+**What it lets in.** The gateway listens on loopback, and refuses another
+address unless you pass `--unsafe-bind`. It checks the `Host` header, so a
+website cannot reach it by pointing a name at 127.0.0.1. It answers a page only
+from its own origin or one you gave `--allow-origin`, exactly (scheme, host and
+port; no wildcard), for the API, the component and the WebSocket alike. The
+master token is in a file, is sent in a header, and is refused in a URL. An embed
+token works for one desk, for the player page and that desk's stream and pause,
+and nothing else, until it expires; a stream ends with it. Restarting the gateway
+ends every embed token. It is plain HTTP, meant for the same machine: put
+your own TLS in front of it before it goes further. A token for `local/desktop`
+lets its page use your own desktop as you, so make those `view_only` unless you
+mean it.
+
 ## Layout
 
 ```
-main.go             the CLI: mcp, tools, call, host, status, view, secret
+main.go             the CLI: mcp, tools, call, host, status, view, secret, gateway, local
+local.go            bangboo local, and bangboo view local
 internal/tools      the tools: desks, the computer, the browser, shell, files, windows, recording, secrets, the live view
+internal/desk       what a desk is to the tools, and hollow's desk
+internal/local      the desktop you are sitting at as a desk: the share, take-over, input, and a display per platform
 internal/mcp        MCP over stdio: the handshake, tools/list, tools/call, cancellation
 internal/hosts      the host registry, and scanning makima and Tailscale for hollows
+internal/gateway    the HTTP and WebSocket gateway, and the <phaethon-desk> web component it serves
+examples/           the component and the player in plain HTML pages
 ```

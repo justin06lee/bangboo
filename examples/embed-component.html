@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>phaethon-desk: the component in a page</title>
+<style>
+  body { margin: 0; padding: 24px; font: 14px/1.5 system-ui, sans-serif; background: #f6f6f8; color: #222; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  code { background: #e8e8ee; padding: 1px 5px; border-radius: 4px; }
+  #log { margin-top: 12px; font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; color: #555; }
+  phaethon-desk { display: block; width: 100%; max-width: 1100px; height: 560px; margin-top: 16px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h1>A desk in a page</h1>
+<p>
+  Open this file as <code>embed-component.html#src=http://127.0.0.1:7077&amp;desk=tenet/ab12cd&amp;token=bbe_...</code>
+  (or any page origin you started the gateway with <code>--allow-origin</code> for). The token is an
+  embed token, made with <code>POST /v1/embed</code>. It sits after the <code>#</code> so it is never sent to
+  whatever server this page comes from.
+</p>
+<div id="log"></div>
+
+<script>
+  const p = new URLSearchParams(location.hash.slice(1));
+  const src = (p.get('src') || 'http://127.0.0.1:7077').replace(/\/+$/, '');
+  const log = document.getElementById('log');
+  const say = (line) => { log.textContent += line + '\n'; };
+
+  // The component comes from the gateway, so it is always the version that speaks its protocol.
+  const script = document.createElement('script');
+  script.src = src + '/embed/phaethon-desk.js';
+  script.onerror = () => say('could not load ' + script.src + ' (is the gateway running?)');
+  script.onload = () => {
+    const desk = document.createElement('phaethon-desk');
+    desk.setAttribute('src', src);
+    desk.setAttribute('desk', p.get('desk') || '');
+    desk.setAttribute('token', p.get('token') || '');
+    desk.setAttribute('controls', '');
+    if (p.get('view-only')) desk.setAttribute('view-only', '');
+    desk.addEventListener('phaethon-state', (e) => say('state: ' + e.detail.state + (e.detail.error ? ' (' + e.detail.error + ')' : '')));
+    desk.addEventListener('phaethon-takeover', (e) => say(e.detail.held ? 'you have the desk' : 'handed back'));
+    desk.addEventListener('phaethon-notice', (e) => say('notice: ' + e.detail.message));
+    document.body.append(desk);
+  };
+  document.head.append(script);
+</script>
+</body>
+</html>

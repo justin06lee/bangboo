@@ -80,7 +80,7 @@ type browserOpenArgs struct {
 }
 
 func (s *Session) afterBrowser(ctx context.Context, t target, prefix string, chars int, withShot bool) (Result, error) {
-	st, err := t.c.BrowserRead(ctx, t.id, api.BrowserRead{MaxChars: chars, MaxElements: readElems})
+	st, err := t.d.BrowserRead(ctx, api.BrowserRead{MaxChars: chars, MaxElements: readElems})
 	if err != nil {
 		return Result{}, err
 	}
@@ -107,7 +107,7 @@ func runBrowserOpen(ctx context.Context, s *Session, raw json.RawMessage) (Resul
 	if err != nil {
 		return Result{}, err
 	}
-	if _, err := t.c.BrowserOpen(ctx, t.id, api.BrowserOpen{URL: a.URL, NewTab: a.NewTab}); err != nil {
+	if _, err := t.d.BrowserOpen(ctx, api.BrowserOpen{URL: a.URL, NewTab: a.NewTab}); err != nil {
 		return Result{}, err
 	}
 	return s.afterBrowser(ctx, t, "", readChars, a.Screenshot)
@@ -132,7 +132,7 @@ func runBrowserRead(ctx context.Context, s *Session, raw json.RawMessage) (Resul
 	if a.MaxChars <= 0 {
 		a.MaxChars = readChars
 	}
-	st, err := t.c.BrowserRead(ctx, t.id, api.BrowserRead{Offset: a.Offset, MaxChars: a.MaxChars, MaxElements: readElems})
+	st, err := t.d.BrowserRead(ctx, api.BrowserRead{Offset: a.Offset, MaxChars: a.MaxChars, MaxElements: readElems})
 	if err != nil {
 		return Result{}, err
 	}
@@ -165,7 +165,7 @@ func runBrowserClick(ctx context.Context, s *Session, raw json.RawMessage) (Resu
 	if err != nil {
 		return Result{}, err
 	}
-	res, err := t.c.BrowserClick(ctx, t.id, api.BrowserClick{Index: *a.Index})
+	res, err := t.d.BrowserClick(ctx, api.BrowserClick{Index: *a.Index})
 	if err != nil {
 		return Result{}, err
 	}
@@ -201,7 +201,7 @@ func runBrowserType(ctx context.Context, s *Session, raw json.RawMessage) (Resul
 	if err != nil {
 		return Result{}, err
 	}
-	res, err := t.c.BrowserType(ctx, t.id, api.BrowserType{Index: *a.Index, Text: a.Text, Clear: clear, Submit: a.Submit})
+	res, err := t.d.BrowserType(ctx, api.BrowserType{Index: *a.Index, Text: a.Text, Clear: clear, Submit: a.Submit})
 	if err != nil {
 		return Result{}, err
 	}
@@ -228,7 +228,7 @@ func runBrowserEval(ctx context.Context, s *Session, raw json.RawMessage) (Resul
 	if err != nil {
 		return Result{}, err
 	}
-	v, err := t.c.BrowserEval(ctx, t.id, a.JS)
+	v, err := t.d.BrowserEval(ctx, a.JS)
 	if err != nil {
 		return Result{}, err
 	}
