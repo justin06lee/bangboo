@@ -4,6 +4,7 @@ go 1.26.0
 
 require (
 	github.com/coder/websocket v1.8.15
+	github.com/jezek/xgb v1.3.1
 	github.com/justin06lee/hollow v0.3.0
 	golang.org/x/image v0.46.0
 )
