@@ -84,7 +84,7 @@
     Period: 'period', Slash: 'slash', Backquote: 'grave', Space: 'space',
   };
   const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'OS', 'AltGraph', 'Fn', 'Dead', 'Unidentified']);
-  const IS_MAC = /Mac|iPhone|iPad/.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent);
+  const IS_MAC = /mac|iphone|ipad/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent);
 
   function adoptStyles(root, css) {
     try {
@@ -336,9 +336,11 @@
         const res = await fetch(url, { cache: 'no-store' });
         if (res.status === 426) return { fatal: false, error: '' };
         const msg = await reasonOf(res);
-        return { fatal: [400, 401, 403, 404].includes(res.status), error: msg };
+        return { fatal: [400, 401, 403, 404].includes(res.status), status: res.status, error: msg };
       } catch (e) {
-        return { fatal: false, error: 'the gateway does not answer' };
+        // Either it is not running, or it is and refuses this page's origin: a page
+        // cannot tell which, and the second is the one worth naming.
+        return { fatal: false, error: 'Could not reach the gateway. If it is running, start it with --allow-origin ' + location.origin + '.' };
       }
     }
 
@@ -358,7 +360,7 @@
       const delay = Math.min(8000, 400 * 2 ** this._retry++);
       if (isError) this._setState('error', { error: why, retrying: true, retryIn: delay });
       else this._setState('connecting', { reconnecting: true });
-      this._overlayText(why ? why + ' Trying again…' : 'Reconnecting…');
+      this._overlayText(why ? why.replace(/[.!]*$/, '.') + ' Trying again\u2026' : 'Reconnecting\u2026');
       clearTimeout(this._retryTimer);
       this._retryTimer = setTimeout(() => { if (gen === this._gen) this._connect(); }, delay);
     }
@@ -369,10 +371,23 @@
       this._setHeld(false);
       this._pending = false;
       this._failWaiters(new Error('disconnected'));
-      if (ev.code === 4001) { this._fatal('The embed token expired.'); return; }
+      if (ev.code === 4001) {
+        // An embed token this element minted from a master token is replaced; one it was given is not its to replace.
+        if (this._minted) { this._minted = null; this._retry = 0; this._later('', false, gen); return; }
+        this._fatal('The embed token expired.');
+        return;
+      }
       if (!this._opened) {
         const d = await this._diagnose(url);
         if (gen !== this._gen) return;
+        if (d.status === 401 && this._minted) {
+          // The gateway restarted, or the embed token it made for us ran out:
+          // the master token is still good for another, and if it is not, minting says so.
+          this._minted = null;
+          this._retry = 0;
+          this._later('', false, gen);
+          return;
+        }
         if (d.fatal) { this._fatal(d.error); return; }
         this._later(d.error || 'Could not connect.', true, gen);
         return;
