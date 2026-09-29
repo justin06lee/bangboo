@@ -3,6 +3,7 @@ module github.com/justin06lee/bangboo
 go 1.26.0
 
 require (
+	github.com/jezek/xgb v1.3.1
 	github.com/justin06lee/hollow v0.3.0
 	golang.org/x/image v0.46.0
 )
