@@ -549,7 +549,7 @@ func cmdView(ctx context.Context, args []string) error {
 	host := fs.String("host", "", "the host, when there is more than one")
 	printOnly := fs.Bool("print", false, "print the link instead of opening it")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: bangboo view [DESK] [--host H] [--print]\n\nOpens the live view in your browser: every desk on the host, or one desk (host/id,\nan id, or a name). Click into a desk's screen to take it over; agents wait until\nyou hand it back.")
+		fmt.Fprintln(os.Stderr, "usage: bangboo view [DESK] [--host H] [--print]\n\nOpens the live view in your browser: every desk on the host, or one desk (host/id,\nan id, or a name). Click into a desk's screen to take it over; agents wait until\nyou hand it back.\n\n\"bangboo view local\" shows the desktop you are sitting at, until you press Ctrl-C.")
 		fs.PrintDefaults()
 	}
 	var pos []string
@@ -567,6 +567,9 @@ func cmdView(ctx context.Context, args []string) error {
 	if len(pos) > 1 {
 		fs.Usage()
 		return flag.ErrHelp
+	}
+	if len(pos) == 1 && (pos[0] == "local" || pos[0] == "local/desktop") {
+		return viewLocal(ctx, *printOnly)
 	}
 	reg, err := registry()
 	if err != nil {

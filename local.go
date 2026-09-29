@@ -1,14 +1,21 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
 	"runtime"
 	"strings"
 	"time"
 
+	"github.com/justin06lee/bangboo/internal/gateway"
 	"github.com/justin06lee/bangboo/internal/local"
 )
 
@@ -21,7 +28,9 @@ const localUsage = `bangboo local — the desktop you are sitting at, as a desk
   bangboo local status  what is shared, and whether a person has the desk
   bangboo local check   take one frame and read the pointer, to see that it works
 
-You always have it: 'bangboo view local' shows it live in a browser or an app.
+You always have it: 'bangboo view local' shows it live in a browser and lets you
+click around in it. To put it in another app, run 'bangboo gateway' and embed
+desk "local".
 Agents only get it through 'share', for as long as you say, and never while
 you are using it. Sharing is consent, not a sandbox: an agent that can see the
 screen and use the keyboard can open a terminal.
@@ -147,4 +156,91 @@ func localCheck() error {
 	}
 	fmt.Printf("pointer at (%d, %d)\n", cur.X, cur.Y)
 	return nil
+}
+
+// viewLocal shows this machine's own desktop live, in a browser: a gateway on
+// a free loopback port for as long as the command runs, and one link into it.
+// The person running it is the person at the desk, so the link needs no share.
+func viewLocal(ctx context.Context, printOnly bool) error {
+	if _, err := local.Open(local.Person); err != nil {
+		return err
+	}
+	reg, err := registry()
+	if err != nil {
+		return err
+	}
+	token, err := gateway.LoadToken()
+	if err != nil {
+		return err
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	srv, err := gateway.New(gateway.Config{
+		Addr: ln.Addr().String(), Registry: reg, Token: token,
+		Logf: log.New(os.Stderr, "view: ", log.LstdFlags).Printf,
+	})
+	if err != nil {
+		return err
+	}
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(ctx, ln) }()
+
+	u, err := mintLocalLink(ctx, ln.Addr().String(), token)
+	if err != nil {
+		stop()
+		<-served
+		return err
+	}
+	if printOnly || !openBrowser(u) {
+		fmt.Println(u)
+	} else {
+		fmt.Println("opened your desktop in the browser")
+	}
+	fmt.Println("click into the screen to take it over; Ctrl-C here ends the view")
+	select {
+	case err := <-served:
+		return err
+	case <-ctx.Done():
+	}
+	<-served
+	return nil
+}
+
+// mintLocalLink asks a gateway for a link to the local desk that lasts the
+// session, using the master token only on this machine's loopback.
+func mintLocalLink(ctx context.Context, addr, token string) (string, error) {
+	body, _ := json.Marshal(map[string]any{"desk": "local", "ttl_s": 12 * 3600})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+addr+"/v1/embed", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	var out struct {
+		URL   string `json:"url"`
+		Error string `json:"error"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+		return "", err
+	}
+	if res.StatusCode != http.StatusOK || out.URL == "" {
+		return "", fmt.Errorf("the desktop cannot be viewed: %s", orStatus(out.Error, res.Status))
+	}
+	return out.URL, nil
+}
+
+func orStatus(msg, status string) string {
+	if msg != "" {
+		return msg
+	}
+	return status
 }
