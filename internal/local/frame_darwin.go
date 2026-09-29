@@ -33,9 +33,9 @@ var errNoDisplay = errors.New("there is no display: bangboo drives the desktop o
 // desktop is never one color, so this says what the blank probably means
 // instead of passing it on as a screenshot.
 func errFlat(how string) error {
-	return errors.New("the screen capture (" + how + ") came back as one flat color, which a desktop never is: " +
-		"the display is asleep or locked, or Screen Recording is not really granted to " + grantTo +
-		"; grant it in System Settings > Privacy & Security > Screen Recording, then quit and reopen that app")
+	return errors.New("the screen capture (" + how + ") came back as one flat color, which a desktop almost never is: " +
+		"the display is asleep or locked, or a full-screen app really is showing one color, or Screen Recording is not really granted to " + grantTo +
+		"; if it is the last, grant it in System Settings > Privacy & Security > Screen Recording, then quit and reopen that app")
 }
 
 // isFlat is whether every pixel is the first one. A real screen ends the scan
