@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>phaethon-desk: the player in an iframe</title>
+<style>
+  body { margin: 0; padding: 24px; font: 14px/1.5 system-ui, sans-serif; background: #f6f6f8; color: #222; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  code { background: #e8e8ee; padding: 1px 5px; border-radius: 4px; }
+  iframe { display: block; width: 100%; max-width: 1100px; height: 560px; margin-top: 16px; border: 0; border-radius: 8px; background: #0b0b0d; }
+  #log { margin-top: 12px; font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; color: #555; }
+</style>
+</head>
+<body>
+<h1>A desk in an iframe</h1>
+<p>
+  Open this file as <code>embed-iframe.html#url=</code> and the <code>url</code> that <code>POST /v1/embed</code> answered
+  (URL-encoded). The gateway lets this page frame it only if it was started with <code>--allow-origin</code> for this page's origin.
+</p>
+<div id="log"></div>
+<iframe id="desk" title="desk"></iframe>
+
+<script>
+  const p = new URLSearchParams(location.hash.slice(1));
+  const frame = document.getElementById('desk');
+  const log = document.getElementById('log');
+  frame.src = p.get('url') || 'about:blank';
+
+  // The player tells the page around it what happens, and takes orders from it.
+  addEventListener('message', (e) => {
+    if (e.source !== frame.contentWindow || !e.data || e.data.source !== 'phaethon-desk') return;
+    log.textContent += e.data.type + ' ' + JSON.stringify(e.data.detail) + '\n';
+  });
+  // frame.contentWindow.postMessage({ target: 'phaethon-desk', cmd: 'takeover' }, '*');   // or 'handback', 'focus'
+</script>
+</body>
+</html>
