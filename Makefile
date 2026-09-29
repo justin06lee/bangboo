@@ -14,6 +14,13 @@ VERSION := $(shell git describe --tags --match 'v*' --dirty --always 2>/dev/null
 LDFLAGS := -s -w -X main.version=$(VERSION)
 HOLLOW  ?= ../hollow
 
+# On a Mac the desktop backend is cgo. Without a pin the binary would need the
+# newest macOS of the SDK it was built on, so pin it to what the code needs.
+ifeq ($(shell go env GOOS),darwin)
+export CGO_ENABLED := 1
+export MACOSX_DEPLOYMENT_TARGET ?= 13.0
+endif
+
 PREFIX ?= $(shell if [ -w /usr/local/bin ]; then echo /usr/local; else echo $(HOME)/.local; fi)
 BINDIR := $(PREFIX)/bin
 
