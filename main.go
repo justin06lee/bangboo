@@ -75,6 +75,8 @@ hosts:
 
 you:
   bangboo view [DESK] [--host H] [--print]   watch desks live in your browser, and take one over
+  bangboo local share|unshare|status|check   the desktop you are sitting at, as a desk agents can be
+                                       given for a while (see "bangboo local")
   bangboo secret set NAME [flags]      store a login agents type as {{NAME}}; asks without echo
   bangboo secret ls | rm NAME | import FILE.csv
                                        see "bangboo secret" for the rest
@@ -113,6 +115,8 @@ func main() {
 		err = cmdView(ctx, args)
 	case "secret", "secrets", "vault":
 		err = cmdSecret(ctx, args)
+	case "local":
+		err = cmdLocal(args)
 	case "version", "-v", "--version":
 		fmt.Println("bangboo", version)
 	case "help", "-h", "--help":

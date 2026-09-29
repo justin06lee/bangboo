@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/justin06lee/bangboo/internal/local"
 	"github.com/justin06lee/hollow/api"
 	"github.com/justin06lee/hollow/client"
 )
@@ -76,10 +77,14 @@ func usable(img api.Image) bool {
 }
 
 func runHosts(ctx context.Context, s *Session, _ json.RawMessage) (Result, error) {
-	if len(s.reg.List()) == 0 {
+	sh, shared := local.LoadShare()
+	if len(s.reg.List()) == 0 && !shared {
 		return Result{}, errNoHosts
 	}
 	var b strings.Builder
+	if shared {
+		fmt.Fprintf(&b, "%s — the user's own desktop, shared with you until %s%s\n", local.Host, sh.Until.Format("15:04"), shareParts(sh))
+	}
 	for _, h := range s.statuses(ctx) {
 		if h.err != nil {
 			fmt.Fprintf(&b, "%s — unreachable: %v\n", h.name, h.err)
@@ -121,6 +126,9 @@ func runDeskNew(ctx context.Context, s *Session, raw json.RawMessage) (Result, e
 	var a deskNewArgs
 	if err := decode(raw, &a); err != nil {
 		return Result{}, err
+	}
+	if a.Host == local.Host {
+		return s.attachLocal(ctx)
 	}
 	if a.OS == "" {
 		a.OS = "linux"
@@ -244,9 +252,51 @@ func (s *Session) attach(ctx context.Context, t target, note string) (Result, er
 	return ok(text("%s", note), img)
 }
 
+// attachLocal makes the user's own desktop the current desk, if they have
+// shared it.
+func (s *Session) attachLocal(ctx context.Context) (Result, error) {
+	t, err := s.localTarget()
+	if err != nil {
+		return Result{}, err
+	}
+	sh, _ := local.LoadShare()
+	d, err := t.d.Wait(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	s.mu.Lock()
+	s.screens[t.handle()] = screen{d.Width, d.Height}
+	s.mu.Unlock()
+	s.setCurrent(t.handle())
+	img, err := s.shot(ctx, t, 400)
+	if err != nil {
+		return Result{}, err
+	}
+	return ok(text("You have the user's own desktop (%s, %dx%d), shared until %s%s. It is their real machine, not a VM: what you close, type or delete is theirs. "+
+		"Leave windows and files you did not open alone, do not touch anything private you happen to see, and if they take the screen over (desk_list says so) wait for them. "+
+		"When you are finished, desk_close ends the share.",
+		d.OS, d.Width, d.Height, sh.Until.Format("15:04"), shareParts(sh)), img)
+}
+
+// shareParts says what a share covers beyond the screen.
+func shareParts(sh local.Share) string {
+	var parts []string
+	if sh.Shell {
+		parts = append(parts, "commands")
+	}
+	if sh.Files {
+		parts = append(parts, "files")
+	}
+	if len(parts) == 0 {
+		return " (the screen only: no commands or files)"
+	}
+	return " (screen, " + strings.Join(parts, " and ") + ")"
+}
+
 func runDeskList(ctx context.Context, s *Session, _ json.RawMessage) (Result, error) {
 	list := s.reg.List()
-	if len(list) == 0 {
+	sh, shared := local.LoadShare()
+	if len(list) == 0 && !shared {
 		return Result{}, errNoHosts
 	}
 	type row struct {
@@ -283,8 +333,19 @@ func runDeskList(ctx context.Context, s *Session, _ json.RawMessage) (Result, er
 	sort.Slice(rows, func(i, j int) bool { return rows[i].d.Created.Before(rows[j].d.Created) })
 	cur := s.getCurrent()
 	var b strings.Builder
-	if len(rows) == 0 {
+	if len(rows) == 0 && !shared {
 		b.WriteString("No desks are running. desk_new starts one.\n")
+	}
+	if shared {
+		mark := " "
+		if isLocal(cur) {
+			mark = "*"
+		}
+		state := "ready"
+		if local.PersonHasIt() {
+			state += " (the user has it: wait)"
+		}
+		fmt.Fprintf(&b, "%s %s/%s — the user's own desktop, %s, shared until %s%s\n", mark, local.Host, local.ID, state, sh.Until.Format("15:04"), shareParts(sh))
 	}
 	for _, r := range rows {
 		mark := " "
@@ -343,6 +404,10 @@ func runDeskClose(ctx context.Context, s *Session, raw json.RawMessage) (Result,
 	}
 	if err := t.d.Close(ctx); err != nil {
 		return Result{}, err
+	}
+	if isLocal(t.handle()) {
+		s.setCurrent("")
+		return ok(text("Done with the user's own desktop: it is no longer shared with you. Nothing on it was closed."))
 	}
 	if s.getCurrent() == t.handle() || (a.Desk == "" && s.getCurrent() != "") {
 		s.setCurrent("")

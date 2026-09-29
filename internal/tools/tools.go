@@ -70,6 +70,10 @@ type Session struct {
 	reg     *hosts.Registry
 	persist string // where the current desk is remembered between CLI calls; "" for memory only
 
+	// openLocal makes the user's own desktop as an agent has it; nil means
+	// the real one. Tests put a fake screen here.
+	openLocal func() (desk.Desk, error)
+
 	mu      sync.Mutex
 	current string
 	screens map[string]screen
@@ -167,8 +171,12 @@ func hollowTarget(c *client.Client, host, id string) target {
 }
 
 // localTarget is the user's own desktop, as an agent may have it.
-func localTarget() (target, error) {
-	d, err := local.Open(local.Agent)
+func (s *Session) localTarget() (target, error) {
+	open := s.openLocal
+	if open == nil {
+		open = func() (desk.Desk, error) { return local.Open(local.Agent) }
+	}
+	d, err := open()
 	if err != nil {
 		return target{}, err
 	}
@@ -190,7 +198,7 @@ func (s *Session) desk(ctx context.Context, ref string) (target, error) {
 		}
 	}
 	if isLocal(ref) {
-		return localTarget()
+		return s.localTarget()
 	}
 	if h, id, ok := strings.Cut(ref, "/"); ok {
 		c, err := s.reg.Client(h)
