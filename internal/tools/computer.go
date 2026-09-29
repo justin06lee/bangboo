@@ -235,7 +235,7 @@ func runComputer(ctx context.Context, s *Session, raw json.RawMessage) (Result, 
 		return ok(text("waited %gs", d), img)
 
 	case "cursor_position":
-		cur, err := t.c.Cursor(ctx, t.id)
+		cur, err := t.d.Cursor(ctx)
 		if err != nil {
 			return Result{}, err
 		}
@@ -249,7 +249,7 @@ func runComputer(ctx context.Context, s *Session, raw json.RawMessage) (Result, 
 		return Result{}, fmt.Errorf("unknown action %q", a.Action)
 	}
 
-	if err := t.c.Input(ctx, t.id, *in); err != nil {
+	if err := t.d.Input(ctx, *in); err != nil {
 		return Result{}, err
 	}
 	img, err := s.shot(ctx, t, settle)
@@ -280,7 +280,7 @@ func zoom(ctx context.Context, s *Session, t target, sc screen, region []float64
 		return Result{}, errors.New("that region is too small to zoom into; give at least 8 pixels each way")
 	}
 	fw, fh, _ := fitFor(1280, 800)
-	sh, err := t.c.Shoot(ctx, t.id, client.ShotOptions{X: x1, Y: y1, W: w, H: h, FitW: fw, FitH: fh})
+	sh, err := t.d.Shoot(ctx, client.ShotOptions{X: x1, Y: y1, W: w, H: h, FitW: fw, FitH: fh})
 	if err != nil {
 		return Result{}, err
 	}

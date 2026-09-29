@@ -1,5 +1,7 @@
 github.com/justin06lee/hollow v0.3.0 h1:9xQUr0x7K8HwYxis6LdcNl58p0Qufe5hqlzyq7pZ6g8=
 github.com/justin06lee/hollow v0.3.0/go.mod h1:Voggw0UJrJF6RSxgDZCRpEFwK1TRuvtyipmSjFNCwoU=
+golang.org/x/image v0.46.0 h1:b1+oYj0Jbp6K5MDT4i4/eZpYlk3V8SJhhDKh6LBHAyQ=
+golang.org/x/image v0.46.0/go.mod h1:3B3W05VGVQyuXucLINLjXKrqISASfi4Xj+iCVkLMwew=
 golang.org/x/sys v0.48.0 h1:bbX/i/6MgT9BVLM9RT1thmxL04yeTAhbEz4SyadbXoo=
 golang.org/x/sys v0.48.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
 golang.org/x/term v0.46.0 h1:3+OXuTbaKDgwk8jTi3aSLHRlmWqHEUDUtxnbFigO4YE=

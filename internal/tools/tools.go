@@ -19,7 +19,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/justin06lee/bangboo/internal/desk"
 	"github.com/justin06lee/bangboo/internal/hosts"
+	"github.com/justin06lee/bangboo/internal/local"
 	"github.com/justin06lee/hollow/client"
 )
 
@@ -149,15 +151,33 @@ func decode(args json.RawMessage, v any) error {
 
 // ---- desks ----------------------------------------------------------------
 
-// target is a resolved desk: the client for its host, the host's name, and
-// the desk's id there.
+// target is a resolved desk: the desk itself, the host's name, and the
+// desk's id there.
 type target struct {
-	c    *client.Client
+	d    desk.Desk
 	host string
 	id   string
 }
 
 func (t target) handle() string { return t.host + "/" + t.id }
+
+// hollowTarget is a desk on a hollow host.
+func hollowTarget(c *client.Client, host, id string) target {
+	return target{d: &desk.Hollow{C: c, Host: host, ID: id}, host: host, id: id}
+}
+
+// localTarget is the user's own desktop, as an agent may have it.
+func localTarget() (target, error) {
+	d, err := local.Open(local.Agent)
+	if err != nil {
+		return target{}, err
+	}
+	return target{d: d, host: local.Host, id: local.ID}, nil
+}
+
+func isLocal(handle string) bool {
+	return handle == local.Host || handle == local.Host+"/"+local.ID
+}
 
 // desk resolves a reference: "" for the current desk, "host/id", or an id or
 // name to look for on every host.
@@ -169,12 +189,15 @@ func (s *Session) desk(ctx context.Context, ref string) (target, error) {
 			return target{}, errors.New("no desk selected: make one with desk_new, or pick one from desk_list with desk_use")
 		}
 	}
+	if isLocal(ref) {
+		return localTarget()
+	}
 	if h, id, ok := strings.Cut(ref, "/"); ok {
 		c, err := s.reg.Client(h)
 		if err != nil {
 			return target{}, err
 		}
-		return target{c: c, host: h, id: id}, nil
+		return hollowTarget(c, h, id), nil
 	}
 	list := s.reg.List()
 	if len(list) == 0 {
@@ -197,7 +220,7 @@ func (s *Session) desk(ctx context.Context, ref string) (target, error) {
 				ch <- hit{err: err}
 				return
 			}
-			ch <- hit{t: target{c: c, host: name, id: d.ID}}
+			ch <- hit{t: hollowTarget(c, name, d.ID)}
 		}(h.Name)
 	}
 	var found []target
@@ -255,7 +278,7 @@ func (s *Session) screenOf(ctx context.Context, t target) (screen, error) {
 	if ok {
 		return sc, nil
 	}
-	d, err := t.c.Desk(ctx, t.id)
+	d, err := t.d.Info(ctx)
 	if err != nil {
 		return screen{}, err
 	}
@@ -306,7 +329,7 @@ func (s *Session) shot(ctx context.Context, t target, settleMS int) (Content, er
 	if fw, fh, scaled := fitFor(sc.w, sc.h); scaled {
 		o.FitW, o.FitH = fw, fh
 	}
-	sh, err := t.c.Shoot(ctx, t.id, o)
+	sh, err := t.d.Shoot(ctx, o)
 	if err != nil {
 		return Content{}, err
 	}

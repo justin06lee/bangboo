@@ -132,7 +132,7 @@ func runDeskNew(ctx context.Context, s *Session, raw json.RawMessage) (Result, e
 	// this is the desk.
 	if a.Name != "" {
 		if t, err := s.desk(ctx, a.Name); err == nil {
-			d, err := t.c.Desk(ctx, t.id)
+			d, err := t.d.Info(ctx)
 			if err == nil && (d.State == api.DeskReady || d.State == api.DeskBooting) {
 				return s.attach(ctx, t, fmt.Sprintf("Desk %q was already running as %s; it is now the current desk.", a.Name, t.handle()))
 			}
@@ -165,7 +165,7 @@ func runDeskNew(ctx context.Context, s *Session, raw json.RawMessage) (Result, e
 	if d, err = c.Wait(wctx, d.ID); err != nil {
 		return Result{}, fmt.Errorf("the desk did not come up: %w", err)
 	}
-	t := target{c: c, host: host, id: d.ID}
+	t := hollowTarget(c, host, d.ID)
 	s.mu.Lock()
 	s.screens[t.handle()] = screen{d.Width, d.Height}
 	s.mu.Unlock()
@@ -229,7 +229,7 @@ func (s *Session) pickHost(ctx context.Context, osName string, memMB int) (strin
 func (s *Session) attach(ctx context.Context, t target, note string) (Result, error) {
 	wctx, cancel := context.WithTimeout(ctx, 4*time.Minute)
 	defer cancel()
-	d, err := t.c.Wait(wctx, t.id)
+	d, err := t.d.Wait(wctx)
 	if err != nil {
 		return Result{}, err
 	}
@@ -341,7 +341,7 @@ func runDeskClose(ctx context.Context, s *Session, raw json.RawMessage) (Result,
 	if err != nil {
 		return Result{}, err
 	}
-	if err := t.c.Delete(ctx, t.id); err != nil {
+	if err := t.d.Close(ctx); err != nil {
 		return Result{}, err
 	}
 	if s.getCurrent() == t.handle() || (a.Desk == "" && s.getCurrent() != "") {
