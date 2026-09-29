@@ -95,6 +95,53 @@ through a CAPTCHA, a code sent to your phone, or a payment to confirm. The
 agent's `desk_view` tool gives you the same link when it needs you. A link
 opens once, within fifteen minutes, on any machine that reaches the host.
 
+## Your own desktop
+
+A desk is a VM, so nothing an agent does on one touches your machine. Sometimes
+you want the real thing: your logged-in browser, an app that only runs here, or
+just a look at your own screen from a browser or another app. That is the desk
+called `local`: this machine's screen, pointer and keyboard, with no VM and no
+hollow host in between.
+
+```sh
+bangboo view local             # your desktop, live, in a browser; click into it to drive it
+bangboo local check            # one frame and the pointer: does it work on this machine?
+bangboo local share --for 2h   # let agents use it: the screen, pointer and keyboard
+bangboo local share --shell --files    # ... and commands, and files
+bangboo local unshare          # take it back
+```
+
+**You always have it. An agent has it only when you say so.** Nothing an agent
+can call widens a share; you run `bangboo local share`, for the time you name
+(an hour unless you say, a day at most) and for the parts you name: the screen,
+plus `--shell` for commands and `--files` for files. While it is shared it
+appears as `local/desktop` in `desk_list` and `hosts`, and `desk_new host=local`
+attaches it. A person at the desk always wins: an agent's actions are refused
+while you have used the desk in the last minute, and it can still look.
+`desk_close` ends the share.
+
+This is consent, not a sandbox. An agent that can see your screen and use your
+keyboard can open a terminal, so `--shell` and `--files` keep a well-behaved
+agent to what you gave it and no more. Share it with agents you would let sit
+at your machine.
+
+What works on it: screenshots, clicks, drags, scrolling, keys, typing, windows
+and the clipboard, and with a share that says so, commands and files. What does
+not: the browser tools (use `computer` on whichever browser is open), recording,
+and `{{secret}}` placeholders, which are filled in by a hollow host. Only the
+main display is driven.
+
+- **macOS** needs a cgo build (`make` does it; it needs the Xcode command line
+  tools) and two permissions in System Settings > Privacy & Security: Screen
+  Recording and Accessibility, granted to the app that runs bangboo (your
+  terminal, or the agent harness), which then has to be quit and reopened. When
+  one is missing bangboo says which and for what.
+- **Linux** needs an X11 session (`DISPLAY`), and `xdotool` for typing and
+  `xclip` for the clipboard. Wayland sessions are not driven yet.
+
+To put your desktop in another app, embed `local/desktop`: see
+[Embedding](#embedding).
+
 ## Give it to an agent
 
 phaethon registers it everywhere. By hand, it is a stdio MCP server:
@@ -343,8 +390,11 @@ mean it.
 ## Layout
 
 ```
-main.go             the CLI: mcp, tools, call, host, status, view, secret, gateway
+main.go             the CLI: mcp, tools, call, host, status, view, secret, gateway, local
+local.go            bangboo local, and bangboo view local
 internal/tools      the tools: desks, the computer, the browser, shell, files, windows, recording, secrets, the live view
+internal/desk       what a desk is to the tools, and hollow's desk
+internal/local      the desktop you are sitting at as a desk: the share, take-over, input, and a display per platform
 internal/mcp        MCP over stdio: the handshake, tools/list, tools/call, cancellation
 internal/hosts      the host registry, and scanning makima and Tailscale for hollows
 internal/gateway    the HTTP and WebSocket gateway, and the <phaethon-desk> web component it serves
