@@ -73,6 +73,11 @@ hosts:
   bangboo host code NAME               print a host's connect code, e.g. for HOLLOW_CONNECT
   bangboo host scan [--json]           find hollows on your makima and Tailscale networks
 
+for apps (Electron, websites, any language):
+  bangboo gateway [--addr A] [--allow-origin O ...]
+                                       HTTP and WebSocket: the tools, the desks, live views,
+                                       and the <phaethon-desk> web component
+
 you:
   bangboo view [DESK] [--host H] [--print]   watch desks live in your browser, and take one over
   bangboo secret set NAME [flags]      store a login agents type as {{NAME}}; asks without echo
@@ -111,6 +116,8 @@ func main() {
 		err = cmdStatus(ctx)
 	case "view", "watch":
 		err = cmdView(ctx, args)
+	case "gateway":
+		err = cmdGateway(ctx, args)
 	case "secret", "secrets", "vault":
 		err = cmdSecret(ctx, args)
 	case "version", "-v", "--version":
