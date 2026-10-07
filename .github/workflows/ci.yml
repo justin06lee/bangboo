@@ -1,0 +1,66 @@
+name: ci
+
+# Every branch push and every pull request. Tags are the release workflow's:
+# it runs these same checks before it builds anything.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+# go.work is a local file pointing at a hollow checkout and is never
+# committed; this makes sure CI builds against the hollow go.mod names, even
+# if one turns up.
+env:
+  GOWORK: "off"
+
+jobs:
+  test:
+    name: vet, fmt, test (linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "$unformatted"
+            echo "::error::gofmt -w the files above"
+            exit 1
+          fi
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  # The Mac desktop backend is cgo, and the files behind it only compile on a
+  # Mac, so the Linux job never sees them. This builds them, for both
+  # architectures, the way a release does.
+  macos:
+    name: build (macos, cgo)
+    runs-on: macos-latest
+    env:
+      CGO_ENABLED: "1"
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go build ./...
+      - run: go vet ./...
+      - run: make dist-darwin VERSION=ci
+
+  # The TypeScript package, once there is one.
+  js:
+    name: js
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - if: hashFiles('js/package.json') != ''
+        uses: oven-sh/setup-bun@v2
+      - if: hashFiles('js/package.json') != ''
+        run: cd js && bun install --frozen-lockfile && bun run typecheck && bun test
