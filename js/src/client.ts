@@ -12,6 +12,9 @@ import type {
   EmbedResponse,
   HostRow,
   LocalState,
+  Machine,
+  SetupResult,
+  SetupStep,
   Tool,
   ToolResult,
   Version,
@@ -103,10 +106,44 @@ export type ShareOptions = (
   files?: boolean;
 };
 
+/** How to make a machine a host. */
+export interface SetupOptions {
+  /** Anything ssh reaches with a key (tenet, tenet.makima, root@100.x.y.z), "local" for the gateway's own machine, or the name of a host set up before, to upgrade it. */
+  machine: string;
+  /** What to call it. Default: its own name. */
+  name?: string;
+  /** The port hollow listens on there. Default: what it has, 7070 on a new host. */
+  port?: number;
+  /** Stop desks unused this long; 0 is never. Default: what it has. */
+  idleSeconds?: number;
+  /** The Linux image desks boot from: start building it (default), wait for it, or skip it. */
+  image?: "start" | "wait" | "skip";
+  /** For a login whose sudo wants one. It goes to sudo on the machine and nowhere else. */
+  sudoPassword?: string;
+  /** An ssh private key to log in with, besides ssh's own. */
+  identity?: string;
+  /** Hears each step, for a person watching. */
+  onProgress?: (step: SetupStep) => void;
+  /** Stops listening. The setup itself goes on: a machine half set up is worse than one finished with nobody watching. */
+  signal?: AbortSignal;
+}
+
 export interface Hosts {
   list(): Promise<HostRow[]>;
   add(host: HostAdd): Promise<HostRow>;
   remove(name: string): Promise<void>;
+  /**
+   * Makes a Linux machine (x86_64, KVM, systemd) a host over ssh: sends it
+   * the hollow this gateway carries, installs it as a service (QEMU too, if
+   * it is missing), adds it, and starts building its image. Doing it again
+   * upgrades it. A sudo that wants a password and was given none throws a
+   * GatewayError with code "sudo_password": ask the person, and call again.
+   */
+  setup(options: SetupOptions): Promise<SetupResult>;
+  /** Whether a machine can be a host, changing nothing on it. */
+  check(machine: string, options?: { identity?: string }): Promise<Machine>;
+  /** Stops hollow on a host set up with setup() and removes its service (purge: its images and token too), then forgets it. */
+  uninstall(name: string, options?: { purge?: boolean; sudoPassword?: string; identity?: string }): Promise<void>;
 }
 
 export interface Local {
@@ -120,11 +157,14 @@ export interface Local {
 /** A gateway's refusal, with the status it answered and the reason it gave. Status 0 is a gateway that could not be reached. */
 export class GatewayError extends Error {
   readonly status: number;
+  /** What kind of refusal it is, when an app can do something about it: "sudo_password" when sudo on a machine wants one. */
+  readonly code: string | undefined;
 
-  constructor(message: string, status: number, options?: { cause?: unknown }) {
+  constructor(message: string, status: number, options?: { cause?: unknown; code?: string }) {
     super(message, options);
     this.name = "GatewayError";
     this.status = status;
+    this.code = options?.code;
   }
 }
 
@@ -140,6 +180,14 @@ export function deskPath(handle: string): string {
     throw new TypeError(`${JSON.stringify(handle)} is not a desk handle: host/id as desks() lists it, or local/desktop`);
   }
   return "/v1/desks/" + parts.map(encodeURIComponent).join("/");
+}
+
+interface SetupEvent {
+  step?: SetupStep;
+  done?: boolean;
+  result?: SetupResult;
+  error?: string;
+  code?: string;
 }
 
 interface Send {
@@ -173,6 +221,13 @@ export class Gateway {
       add: (host) => this.#json<HostRow>("POST", "/v1/hosts", { body: host }),
       remove: async (name) => {
         await this.#send("DELETE", "/v1/hosts/" + encodeURIComponent(name));
+      },
+      setup: (o) => this.#setup(o),
+      check: (machine, o = {}) => this.#json<Machine>("POST", "/v1/hosts/check", { body: { machine, identity: o.identity } }),
+      uninstall: async (name, o = {}) => {
+        await this.#send("POST", "/v1/hosts/" + encodeURIComponent(name) + "/uninstall", {
+          body: { purge: !!o.purge, sudo_password: o.sudoPassword, identity: o.identity },
+        });
       },
     };
     this.local = {
@@ -262,6 +317,43 @@ export class Gateway {
     };
   }
 
+  // The answer to a setup is a line of JSON per step, then one with the
+  // result or the error.
+  async #setup(o: SetupOptions): Promise<SetupResult> {
+    const body: Record<string, unknown> = {
+      machine: o.machine,
+      name: o.name,
+      port: o.port,
+      image: o.image,
+      sudo_password: o.sudoPassword,
+      identity: o.identity,
+    };
+    if (o.idleSeconds !== undefined) body.idle_s = Math.ceil(o.idleSeconds);
+    const res = await this.#send("POST", "/v1/hosts/setup", { body, signal: o.signal });
+    if (!res.body) throw new GatewayError("the gateway answered the setup with nothing", res.status);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      buf += decoder.decode(value ?? new Uint8Array(), { stream: !done });
+      let nl: number;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!line) continue;
+        const ev = JSON.parse(line) as SetupEvent;
+        if (ev.step) o.onProgress?.(ev.step);
+        if (!ev.done) continue;
+        reader.cancel().catch(() => {});
+        if (ev.error) throw new GatewayError(ev.error, 502, { code: ev.code });
+        if (!ev.result) throw new GatewayError("the setup ended with no result", 502);
+        return ev.result;
+      }
+      if (done) throw new GatewayError("the setup's answer ended before it said how it went", 502);
+    }
+  }
+
   async #json<T>(method: string, path: string, init?: Send): Promise<T> {
     const res = await this.#send(method, path, init);
     return (await res.json()) as T;
@@ -297,13 +389,15 @@ export class Gateway {
 // front of it (a proxy, a crash) gets its status line.
 async function errorOf(res: Response): Promise<GatewayError> {
   let msg = "";
+  let code: string | undefined;
   try {
-    const j = (await res.json()) as { error?: unknown } | null;
+    const j = (await res.json()) as { error?: unknown; code?: unknown } | null;
     if (j && typeof j.error === "string") msg = j.error;
+    if (j && typeof j.code === "string") code = j.code;
   } catch {
     // not JSON
   }
-  return new GatewayError(msg || `${res.status} ${res.statusText}`.trim(), res.status);
+  return new GatewayError(msg || `${res.status} ${res.statusText}`.trim(), res.status, { code });
 }
 
 function isAbort(err: unknown): boolean {

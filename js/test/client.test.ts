@@ -177,6 +177,71 @@ describe("requests", () => {
   });
 });
 
+describe("setting machines up", () => {
+  // The gateway's answer: a line per step, split across writes the way a
+  // network splits them, then the result.
+  const stream = (lines: unknown[], chunk = 7) => () => {
+    const text = lines.map((l) => JSON.stringify(l) + "\n").join("");
+    const enc = new TextEncoder();
+    return new Response(
+      new ReadableStream({
+        start(c) {
+          for (let i = 0; i < text.length; i += chunk) c.enqueue(enc.encode(text.slice(i, i + chunk)));
+          c.close();
+        },
+      }),
+      { headers: { "Content-Type": "application/x-ndjson" } },
+    );
+  };
+  const result = { host: "tenet", ssh: "root@tenet", urls: ["http://tenet.makima:7070"], hollow: "v0.3.0", port: 7070, image: "building" };
+
+  test("setup hears every step and gives back the host", async () => {
+    answers["POST /v1/hosts/setup"] = stream([
+      { step: { stage: "reach", message: "reached root@tenet over ssh" } },
+      { step: { stage: "install", message: "installing it as a service" } },
+      { done: true, result },
+    ]);
+    const steps: string[] = [];
+    const got = await gw.hosts.setup({ machine: "tenet", idleSeconds: 3600.2, image: "wait", sudoPassword: "pw", onProgress: (s) => steps.push(s.stage) });
+    expect(got).toEqual(result);
+    expect(steps).toEqual(["reach", "install"]);
+    expect(JSON.parse(seen[0]!.body)).toEqual({ machine: "tenet", idle_s: 3601, image: "wait", sudo_password: "pw" });
+  });
+
+  test("a setup that fails throws, and says when it wants a sudo password", async () => {
+    answers["POST /v1/hosts/setup"] = stream([
+      { step: { stage: "reach", message: "reached tenet" } },
+      { done: true, error: "sudo there wants a password", code: "sudo_password" },
+    ]);
+    const err = await gw.hosts.setup({ machine: "tenet" }).catch((e) => e);
+    expect(err).toBeInstanceOf(GatewayError);
+    expect(err.code).toBe("sudo_password");
+    expect(err.message).toContain("password");
+
+    answers["POST /v1/hosts/setup"] = stream([{ step: { stage: "reach", message: "x" } }]);
+    await expect(gw.hosts.setup({ machine: "tenet" })).rejects.toThrow(/ended before/);
+
+    answers["POST /v1/hosts/setup"] = json({ error: "tenet is being set up already" }, 409);
+    const busy = await gw.hosts.setup({ machine: "tenet" }).catch((e) => e);
+    expect(busy.status).toBe(409);
+  });
+
+  test("check and uninstall", async () => {
+    const machine = { ssh: "root@tenet", os: "Linux", arch: "x86_64", root: true, kvm: true, systemd: true, hollow: "v0.3.0", port: 7070 };
+    answers["POST /v1/hosts/check"] = json(machine);
+    answers["POST /v1/hosts/my%20tenet/uninstall"] = () => new Response(null, { status: 204 });
+    expect(await gw.hosts.check("tenet")).toEqual(machine);
+    expect(await gw.hosts.uninstall("my tenet", { purge: true })).toBeUndefined();
+    expect(JSON.parse(seen[0]!.body)).toEqual({ machine: "tenet" });
+    expect(JSON.parse(seen[1]!.body)).toEqual({ purge: true });
+
+    answers["POST /v1/hosts/tenet/uninstall"] = json({ error: "sudo there wants a password", code: "sudo_password" }, 403);
+    const err = await gw.hosts.uninstall("tenet").catch((e) => e);
+    expect(err.status).toBe(403);
+    expect(err.code).toBe("sudo_password");
+  });
+});
+
 describe("errors", () => {
   test("a refusal is a GatewayError with the gateway's own words", async () => {
     answers["GET /v1/desks"] = json({ error: "an embed token is for watching one desk; this needs the master token" }, 403);

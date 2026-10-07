@@ -73,6 +73,7 @@ type Server struct {
 	origins []string // normalized
 
 	embeds   *embeds
+	running  setups
 	sessions *sessions
 	holds    *holds
 	views    *viewSessions

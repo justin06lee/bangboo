@@ -23,11 +23,21 @@ export CGO_ENABLED := 1
 export MACOSX_DEPLOYMENT_TARGET ?= 13.0
 endif
 
+# The hollow a build carries, to make machines hosts (package provision):
+# hollow for linux/amd64, built by hollow's own Makefile from the checkout
+# beside this one when there is one, and otherwise cloned at the version
+# go.mod names, which is what a release does, so what it sends is what it was
+# built against. Embedded under the hollow build tag; a build without it
+# carries none and says so when asked to set a machine up.
+HOLLOW_VERSION := $(shell GOWORK=off go list -m -f '{{.Version}}' github.com/justin06lee/hollow 2>/dev/null)
+CARRIED := provision/carried
+GOTAGS   = $$([ -f $(CARRIED)/hollow-linux-amd64 ] && echo -tags hollow)
+
 PREFIX ?= $(shell if [ -w /usr/local/bin ]; then echo /usr/local; else echo $(HOME)/.local; fi)
 BINDIR := $(PREFIX)/bin
 
 .PHONY: all build install uninstall update workspace test vet fmt check clean check-path \
-        dist dist-darwin dist-linux checksums
+        dist dist-darwin dist-linux checksums carry-hollow
 
 all: build install check-path
 	@echo
@@ -43,9 +53,23 @@ all: build install check-path
 workspace:
 	@if [ -f $(HOLLOW)/go.mod ] && [ ! -f go.work ]; then go work init . $(HOLLOW) && echo "  workspace: using $(HOLLOW)"; fi
 
+# A build without network or hollow still builds, carrying no hollow.
 build: workspace
+	@$(MAKE) --no-print-directory carry-hollow || echo "  (building without a hollow to set machines up with)"
 	@mkdir -p $(BUILD)
-	go build -trimpath -ldflags '$(LDFLAGS)' -o $(BUILD)/$(BINARY) .
+	go build $(GOTAGS) -trimpath -ldflags '$(LDFLAGS)' -o $(BUILD)/$(BINARY) .
+
+carry-hollow:
+	@src=$(HOLLOW); \
+	if [ ! -f $$src/go.mod ]; then \
+		src=.cache/hollow-$(HOLLOW_VERSION); \
+		[ -f $$src/go.mod ] || { echo "  clone   hollow $(HOLLOW_VERSION)"; \
+			git -c advice.detachedHead=false clone -q --depth 1 --branch $(HOLLOW_VERSION) https://github.com/justin06lee/hollow $$src; } || exit 1; \
+	fi; \
+	v=$$(git -C $$src describe --tags --match 'v*' --dirty --always 2>/dev/null || echo $(HOLLOW_VERSION)); \
+	env -u GOOS -u GOARCH -u CC GOWORK=off $(MAKE) --no-print-directory -C $$src build-linux VERSION=$$v >/dev/null || exit 1; \
+	mkdir -p $(CARRIED) && cp $$src/build/hollow-linux-amd64 $(CARRIED)/hollow-linux-amd64 && echo $$v > $(CARRIED)/version && \
+	echo "  carry   hollow $$v, to make machines hosts"
 
 install: build
 	@mkdir -p $(BINDIR)
@@ -72,19 +96,19 @@ else
 dist: dist-linux
 endif
 
-dist-darwin:
+dist-darwin: carry-hollow
 	@mkdir -p $(DIST)
 	GOWORK=off CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 CC='clang -arch arm64' \
-		go build -trimpath -ldflags '$(LDFLAGS)' -o $(DIST)/$(BINARY)-darwin-arm64 .
+		go build $(GOTAGS) -trimpath -ldflags '$(LDFLAGS)' -o $(DIST)/$(BINARY)-darwin-arm64 .
 	GOWORK=off CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 CC='clang -arch x86_64' \
-		go build -trimpath -ldflags '$(LDFLAGS)' -o $(DIST)/$(BINARY)-darwin-amd64 .
+		go build $(GOTAGS) -trimpath -ldflags '$(LDFLAGS)' -o $(DIST)/$(BINARY)-darwin-amd64 .
 
-dist-linux:
+dist-linux: carry-hollow
 	@mkdir -p $(DIST)
 	GOWORK=off CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-		go build -trimpath -ldflags '$(LDFLAGS)' -o $(DIST)/$(BINARY)-linux-amd64 .
+		go build $(GOTAGS) -trimpath -ldflags '$(LDFLAGS)' -o $(DIST)/$(BINARY)-linux-amd64 .
 	GOWORK=off CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
-		go build -trimpath -ldflags '$(LDFLAGS)' -o $(DIST)/$(BINARY)-linux-arm64 .
+		go build $(GOTAGS) -trimpath -ldflags '$(LDFLAGS)' -o $(DIST)/$(BINARY)-linux-arm64 .
 
 # What a release publishes beside the binaries, in the format both
 # `sha256sum -c` and `shasum -a 256 -c` check. A release gathers the binaries
@@ -110,4 +134,4 @@ fmt:
 	@gofmt -l . | grep -v '^$$' && { echo "unformatted files above"; exit 1; } || echo "  fmt ok"
 
 clean:
-	@rm -rf $(BUILD) $(DIST)
+	@rm -rf $(BUILD) $(DIST) $(CARRIED) .cache

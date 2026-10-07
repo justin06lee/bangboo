@@ -69,9 +69,12 @@ for anything that can run a program:
       bangboo call shell command='ls -la'
 
 hosts:
+  bangboo host setup MACHINE           make a Linux machine a host over ssh: send it hollow, install
+                                       it as a service, add it, build its image (again: upgrade it)
+  bangboo host check MACHINE           can it be one? (changes nothing)
   bangboo host add CODE [--name N]     add a hollow host from its connect code
   bangboo host ls [--json]             the hosts, and whether each answers
-  bangboo host rm NAME                 forget one
+  bangboo host rm NAME [--uninstall]   forget one; --uninstall also takes hollow off it
   bangboo host code NAME               print a host's connect code, e.g. for HOLLOW_CONNECT
   bangboo host scan [--json]           find hollows on your makima and Tailscale networks
 
@@ -375,14 +378,11 @@ func cmdHost(ctx context.Context, args []string) error {
 		fmt.Println(client.Connect{URLs: h.URLs, Token: h.Token, Name: h.Name}.Encode())
 		return nil
 	case "rm", "remove":
-		if len(args) != 2 {
-			return errors.New("usage: bangboo host rm NAME")
-		}
-		if err := reg.Remove(args[1]); err != nil {
-			return err
-		}
-		fmt.Printf("forgot %s\n", args[1])
-		return nil
+		return hostRemove(ctx, reg, args[1:])
+	case "setup":
+		return hostSetup(ctx, reg, args[1:])
+	case "check":
+		return hostCheck(ctx, reg, args[1:])
 	case "ls", "list":
 		return hostList(ctx, reg, len(args) > 1 && strings.TrimLeft(args[1], "-") == "json")
 	case "scan", "discover":
@@ -418,7 +418,7 @@ func cmdHost(ctx context.Context, args []string) error {
 		fmt.Println("\nto add one, get its connect code on that machine (hollow connect), or let phaethon do it: phaethon host add NAME")
 		return nil
 	}
-	return fmt.Errorf("unknown host command %q: add, ls, rm, scan or code", args[0])
+	return fmt.Errorf("unknown host command %q: setup, check, add, ls, rm, scan or code", args[0])
 }
 
 type hostRow struct {
@@ -428,6 +428,7 @@ type hostRow struct {
 	Error   string      `json:"error,omitempty"`
 	Version string      `json:"version,omitempty"`
 	Backend string      `json:"backend,omitempty"` // "desktop" for another machine's desktop (bangboo local serve)
+	SSH     string      `json:"ssh,omitempty"`     // how bangboo set it up, for upgrading it (host setup)
 	FreeMB  int         `json:"free_mb,omitempty"`
 	Desks   int         `json:"desks"`
 	Images  []api.Image `json:"images,omitempty"`
@@ -440,7 +441,7 @@ func hostList(ctx context.Context, reg *hosts.Registry, asJSON bool) error {
 	for i, h := range list {
 		go func(i int, h hosts.Host) {
 			defer func() { done <- struct{}{} }()
-			r := hostRow{Name: h.Name, URLs: h.URLs}
+			r := hostRow{Name: h.Name, URLs: h.URLs, SSH: h.SSH}
 			c, err := reg.Client(h.Name)
 			if err == nil {
 				cctx, cancel := context.WithTimeout(ctx, 10*time.Second)

@@ -93,6 +93,41 @@ await g.local.share({ forSeconds: 3600, shell: false, files: false });   // or {
 await g.local.unshare();
 ```
 
+### Giving your users VMs
+
+VM desks run on hollow hosts: x86_64 Linux machines with KVM. Your app can make
+any such machine one, over ssh, with nothing installed on it first — the engine
+carries hollow and sends it:
+
+```ts
+const m = await g.hosts.check("tenet");               // { os, arch, kvm, systemd, hollow?, problem? } — changes nothing
+if (m.problem) throw new Error(m.problem);
+
+try {
+  const host = await g.hosts.setup({
+    machine: "tenet",                                 // anything ssh reaches with a key, or "local"
+    image: "start",                                   // start building the image (default), "wait" for it, or "skip"
+    onProgress: (step) => console.log(step.message),  // reached root@tenet over ssh · sending hollow · installing it …
+  });
+  // { host: "tenet", hollow: "v0.3.0", reachable_at, image: "building", … }: agents can desk_new on it
+} catch (err) {
+  if (err instanceof GatewayError && err.code === "sudo_password") {
+    // the login there is not root and its sudo wants a password: ask the person, and
+    // call setup again with { sudoPassword }. It goes to sudo on the machine and nowhere else.
+  }
+}
+
+await g.hosts.setup({ machine: "tenet" });            // again, later: upgrades it, keeps its port and idle timeout
+await g.hosts.uninstall("tenet", { purge: false });   // takes hollow off it, and forgets it
+```
+
+ssh runs as the user your app runs as, with their keys, agent and
+`~/.ssh/config`, and never prompts: a machine that wants a password to log in
+is reported, not asked about. With no user given it tries root, then their own
+login with sudo. A setup carries on if your app stops listening (a machine half
+set up is worse than one finished with nobody watching); call `hosts.list()`
+to see how it ended.
+
 A desk is `host/id`, as `desks()` lists it, or `local/desktop` (`"local"` for
 short): the machine the gateway runs on. A refusal throws a `GatewayError`
 with the gateway's own words and its `status` (0 when it could not be

@@ -35,10 +35,14 @@ type HostRow struct {
 	URLs      []string  `json:"urls"`
 	Added     time.Time `json:"added"`
 	Temporary bool      `json:"temporary,omitempty"`
+	// SSH is how bangboo reached the machine to set it up (POST
+	// /v1/hosts/setup), and so how it upgrades it; empty for one added by
+	// its code.
+	SSH string `json:"ssh,omitempty"`
 }
 
 func hostRow(h hosts.Host) HostRow {
-	return HostRow{Name: h.Name, URLs: h.URLs, Added: h.Added, Temporary: h.Temporary}
+	return HostRow{Name: h.Name, URLs: h.URLs, Added: h.Added, Temporary: h.Temporary, SSH: h.SSH}
 }
 
 func (s *Server) handleHosts(w http.ResponseWriter, r *http.Request) {

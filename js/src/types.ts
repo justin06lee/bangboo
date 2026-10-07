@@ -48,6 +48,48 @@ export interface HostRow {
   added: string;
   /** Kept in the gateway's memory only, never written to hosts.json. */
   temporary?: boolean;
+  /** How the gateway set the machine up over ssh (hosts.setup), and upgrades it. */
+  ssh?: string;
+}
+
+/** One thing done while setting a machine up (provision.Step). */
+export interface SetupStep {
+  /** reach, check, send, install, register or image. */
+  stage: string;
+  message: string;
+}
+
+/** A machine set up as a host (provision.Result). */
+export interface SetupResult {
+  /** Its name in the hosts. */
+  host: string;
+  /** How it was reached over ssh, and will be to upgrade it. */
+  ssh?: string;
+  urls: string[];
+  reachable_at?: string;
+  /** The hollow it runs now. */
+  hollow: string;
+  port: number;
+  /** The Linux image desks boot from: ready, building, or as it was left. */
+  image: string;
+  image_error?: string;
+}
+
+/** What check() found of a machine (provision.Machine). */
+export interface Machine {
+  /** How it was reached; empty for the machine the gateway runs on. */
+  ssh: string;
+  os: string;
+  arch: string;
+  /** Logged in as root, so setting it up needs no sudo. */
+  root: boolean;
+  kvm: boolean;
+  systemd: boolean;
+  /** The hollow it runs now, if any. */
+  hollow?: string;
+  port: number;
+  /** Why it cannot be a host; absent when it can. */
+  problem?: string;
 }
 
 /** What the user has handed to agents of the desktop the gateway runs on (local.Share). */

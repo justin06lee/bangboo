@@ -31,6 +31,11 @@ type Host struct {
 	Token string    `json:"token"`
 	Added time.Time `json:"added"`
 
+	// SSH is how the machine was reached when bangboo set it up (package
+	// provision): user@host, or local for this machine. Setting it up again —
+	// to upgrade it — goes the same way. Empty for a host added by its code.
+	SSH string `json:"ssh,omitempty"`
+
 	// Temporary is a host this process found for itself — a peer on a mesh
 	// it watches, say — and keeps in memory only: it is never written to
 	// hosts.json, and it is gone when the process is.

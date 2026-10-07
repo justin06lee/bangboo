@@ -107,6 +107,24 @@ describe.skipIf(!have)("the real engine", () => {
     expect(err.message).toContain("nohost");
   });
 
+  test("checks a machine, and turns down one that cannot be a host, changing nothing", async () => {
+    // The machine the tests run on, reached without ssh. A Mac is not a
+    // host, so it is set up too, to see it turned down; a Linux machine might
+    // be one, so there it is only checked.
+    const m = await gw.client.hosts.check("local");
+    expect(m.os).toBeTruthy();
+    expect(typeof m.kvm).toBe("boolean");
+    if (process.platform !== "darwin") return;
+    expect(m.os).toBe("Darwin");
+    expect(m.problem).toContain("Linux");
+    const before = (await gw.client.hosts.list()).map((h) => h.name);
+    const steps: string[] = [];
+    const err = await gw.client.hosts.setup({ machine: "local", image: "skip", onProgress: (s) => steps.push(s.stage) }).catch((e) => e);
+    expect(err).toBeInstanceOf(GatewayError);
+    expect(err.message).toMatch(/Linux|carries no hollow/);
+    expect((await gw.client.hosts.list()).map((h) => h.name)).toEqual(before);
+  });
+
   test("serves this desktop, with a connect code", async () => {
     desk = await serveDesktop({ binary, home: tmp(), addrs: ["127.0.0.1:0"] });
     expect(desk.code.startsWith("hollow1-")).toBe(true);

@@ -39,6 +39,30 @@ On its own it uses the published hollow module.
 
 ## Give it a host
 
+Any x86_64 Linux machine with KVM and systemd can be one, set up from here
+over ssh:
+
+```sh
+bangboo host check tenet       # can it be one? changes nothing
+bangboo host setup tenet       # send it hollow, install it as a service, add it, build its image
+```
+
+`tenet` is anything ssh reaches with a key: a makima or Tailscale name, an
+address, `user@host`, an alias from `~/.ssh/config`, or `local` for this
+machine. Nothing has to be on it first: bangboo carries hollow (the release
+binaries do, and `make build` beside a hollow checkout) and sends it, and hollow
+installs QEMU itself if it is missing. With no user given it tries root, then
+your own login with sudo; a sudo that wants a password asks you at a terminal,
+or takes one on stdin (`--sudo-password-stdin`). `--port` and `--idle` are kept
+on the host, `--image wait` waits for the image to build (a few minutes, once),
+and `--name` names it. Running it again, by the machine or by the host's name,
+upgrades it to the hollow this bangboo carries and keeps its settings;
+`bangboo host rm tenet --uninstall` takes hollow off it again. An app does the
+same with `POST /v1/hosts/setup` (see [Embedding](#embedding)), and a Go
+program with the `provision` package.
+
+Or add a host that is already serving:
+
 ```sh
 bangboo host scan              # hollows answering on your makima and Tailscale networks
 bangboo host add hollow1-…     # a connect code, from `hollow connect` on the host
@@ -421,6 +445,9 @@ from it. `examples/` has both as plain HTML.
 | `GET /v1/hosts` | The hosts, never their tokens. |
 | `POST /v1/hosts` | `{"code": "hollow1-…", "name": …}` adds one and keeps it; `{"name", "urls", "token", "temporary": true}` adds one this gateway keeps in memory only, for machines your app finds itself. |
 | `DELETE /v1/hosts/{name}` | Forget one. |
+| `POST /v1/hosts/setup` | `{"machine": "tenet", "name", "port", "idle_s", "image": "start" \| "wait" \| "skip", "sudo_password"}` makes a Linux machine a host over ssh, or upgrades one, as `bangboo host setup` does. The answer is a JSON line per step, then `{"done": true, "result": …}` or `{"done": true, "error": …, "code": "sudo_password"}` when sudo there wants a password nobody gave. It carries on if you stop listening. |
+| `POST /v1/hosts/check` | `{"machine": "tenet"}`: whether it can be a host, changing nothing. |
+| `POST /v1/hosts/{name}/uninstall` | `{"purge": false, "sudo_password": …}` takes hollow off a host set up from here, and forgets it. |
 | `GET /v1/local` | This machine's desktop: whether it can be driven, whether a person has it, and the share. |
 | `PUT /v1/local/share` | `{"for_s": 7200, "shell": false, "files": false}` shares it with agents, a day at most, as `bangboo local share` does. |
 | `DELETE /v1/local/share` | Takes it back. |
@@ -460,6 +487,7 @@ go get github.com/justin06lee/bangboo@latest
 | `gateway` | The gateway (`New`, `Serve`, `Embed`), and a desktop served to other machines (`NewHost`, `Listen`, `TrustNetworks`). |
 | `local` | This machine's desktop as a desk: `Open(local.Person)`, the share, take-over. |
 | `hosts` | The hosts: from `hosts.json`, or kept in memory (`Open("")`, `Temporary`), over your own transport. |
+| `provision` | Make a Linux machine a host over ssh: `provision.Host(ctx, reg, "tenet", provision.Options{})`, and `Check`, `Uninstall`. Build with `-tags hollow` and a hollow in `provision/carried/` (`make carry-hollow`) to carry one, or pass it in `Options.Hollow`. |
 | `tools` | The tools agents call: `tools.NewSession(reg, "").Call(ctx, "computer", args)`. |
 | `mcp` | Those tools as an MCP server over stdio. |
 | `desk` | What a desk is to all of them, and hollow's. |
@@ -492,6 +520,7 @@ desk/               what a desk is to the tools, and hollow's desk
 local/              the desktop you are sitting at as a desk: the share, take-over, input, and a display per platform
 mcp/                MCP over stdio: the handshake, tools/list, tools/call, cancellation
 hosts/              the host registry, and scanning makima and Tailscale for hollows
+provision/          making a Linux machine a host over ssh, with the hollow a build carries
 gateway/            the HTTP and WebSocket gateway, and the <phaethon-desk> web component it serves
 examples/           the component and the player in plain HTML pages
 ```

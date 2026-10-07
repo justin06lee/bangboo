@@ -2,6 +2,9 @@
 /build/
 /dist/
 
+# the hollow a build carries to set machines up (make carry-hollow)
+/provision/carried/
+
 # the npm packages the release stages from dist/
 /js/out/
 
@@ -13,3 +16,6 @@ go.work.sum
 .DS_Store
 .idea/
 .vscode/
+
+# hollow, cloned to carry when there is no checkout beside this one
+/.cache/
