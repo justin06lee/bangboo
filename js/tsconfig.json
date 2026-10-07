@@ -1,0 +1,19 @@
+{
+  // Everything, as the editor and `bun run typecheck` see it: the sources,
+  // the tests and the scripts, which run on Bun.
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "types": ["bun"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "noUncheckedSideEffectImports": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src", "test", "scripts"]
+}

@@ -1,0 +1,51 @@
+{
+  "name": "@phaethon/sdk",
+  "version": "0.0.0-dev",
+  "private": true,
+  "description": "bangboo for apps: start the gateway, embed a live desk with <phaethon-desk>, and give agents the tools.",
+  "keywords": ["bangboo", "phaethon", "hollow", "agents", "desktop", "mcp", "web-component"],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/justin06lee/bangboo.git",
+    "directory": "js"
+  },
+  "homepage": "https://github.com/justin06lee/bangboo/tree/master/js#readme",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
+    },
+    "./element": {
+      "types": "./dist/element.d.ts",
+      "default": "./dist/element.js"
+    },
+    "./phaethon-desk.js": {
+      "types": "./dist/phaethon-desk.d.ts",
+      "default": "./dist/phaethon-desk.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "phaethon-sdk": "dist/cli.js"
+  },
+  "files": ["dist"],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.browser.json",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.2",
+    "@types/node": "22.20.5",
+    "typescript": "7.0.2"
+  }
+}

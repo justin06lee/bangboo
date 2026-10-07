@@ -1,0 +1,4 @@
+node_modules/
+# made by bun run build and scripts/stage.ts
+dist/
+out/
