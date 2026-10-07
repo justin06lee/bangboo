@@ -1,0 +1,157 @@
+name: release
+
+# A v* tag makes a release: the binaries for every platform on GitHub, then
+# the npm packages that carry them. Running it by hand releases a tag that is
+# already pushed, for when a run failed part way.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The tag to release, already pushed (v0.4.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  # Releases build against the hollow go.mod names, never a local go.work.
+  GOWORK: "off"
+
+# Two runs for one tag would race to create the same release.
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "$unformatted"
+            echo "::error::gofmt -w the files above"
+            exit 1
+          fi
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  # The Mac binaries are cgo against Apple's frameworks, so they are built on
+  # a Mac; clang there builds both architectures.
+  build-darwin:
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make dist-darwin VERSION="$TAG"
+      - name: check the binaries
+        run: |
+          file dist/*
+          test "$(./dist/bangboo-darwin-"$(go env GOARCH)" version)" = "bangboo $TAG"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bangboo-darwin
+          path: dist/bangboo-darwin-*
+          if-no-files-found: error
+
+  build-linux:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make dist-linux VERSION="$TAG"
+      - name: check the binaries
+        run: |
+          file dist/*
+          test "$(./dist/bangboo-linux-amd64 version)" = "bangboo $TAG"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bangboo-linux
+          path: dist/bangboo-linux-*
+          if-no-files-found: error
+
+  release:
+    needs: [build-darwin, build-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bangboo-*
+          path: dist
+          merge-multiple: true
+      # Artifacts come back without their execute bits.
+      - run: chmod +x dist/bangboo-* && make checksums
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$TAG" dist/* --generate-notes --verify-tag
+
+  # The npm packages carry the same binaries the release does. Nothing is
+  # published until there is an NPM_TOKEN secret, and a tag from before the
+  # js/ package has nothing to publish.
+  npm:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Lets npm attest where the packages were built (--provenance), if
+      # publish.ts asks it to.
+      id-token: write
+    env:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - id: gate
+        run: |
+          if [ -z "$NPM_TOKEN" ]; then
+            echo "::notice::no NPM_TOKEN secret, so nothing is published to npm"
+          elif [ ! -f js/package.json ]; then
+            echo "::notice::$TAG has no js/package.json, so nothing is published to npm"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.publish == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: bangboo-*
+          path: dist
+          merge-multiple: true
+      - if: steps.gate.outputs.publish == 'true'
+        uses: oven-sh/setup-bun@v2
+      # npm (and bun) read the token from the environment through ~/.npmrc,
+      # so it is never written to disk.
+      - if: steps.gate.outputs.publish == 'true'
+        run: |
+          chmod +x dist/bangboo-*
+          # shellcheck disable=SC2016 # npm expands it, not the shell
+          echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' > ~/.npmrc
+      - if: steps.gate.outputs.publish == 'true'
+        run: cd js && bun install --frozen-lockfile && bun run build && bun scripts/stage.ts --version "${TAG#v}" --dist ../dist --out out && bun scripts/publish.ts --dir out

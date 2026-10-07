@@ -1,5 +1,9 @@
 # build output
 /build/
+/dist/
+
+# the npm packages the release stages from dist/
+/js/out/
 
 # a workspace pointing at a local hollow checkout, made by the Makefile
 go.work
