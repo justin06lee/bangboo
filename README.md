@@ -142,6 +142,42 @@ main display is driven.
 To put your desktop in another app, embed `local/desktop`: see
 [Embedding](#embedding).
 
+## Your other machines
+
+Any machine running bangboo can serve its desktop to your others. On the
+machine whose desktop you want:
+
+```sh
+bangboo local serve            # prints a code
+```
+
+and on the machine you are sitting at:
+
+```sh
+bangboo host add hollow1-…     # the code
+```
+
+There it is a host with one desk, `NAME/desktop` (`studio/desktop`, say): in
+`desk_list` and `bangboo host ls` beside the VM desks, live in `bangboo view`
+and in any gateway, where you watch it, take it over and hand it back as you
+would a VM. It answers the way a hollow host does, so everything that reaches a
+host reaches it, and it starts no VMs.
+
+It listens on loopback and on your mesh addresses (makima, Tailscale, any
+WireGuard tunnel) on port 7078, the way hollow does, and never on the LAN;
+`--addr` picks addresses yourself, `--port` the port. **Whoever has the code has
+your desktop as you do**: the screen, the keyboard, and commands and files.
+`--new-token` turns away everyone who has the old code; `--view-only` serves the
+screen and nothing else. On a mesh that proves who each machine is, `--trust
+10.77.0.0/16` (makima) or `--trust 100.64.0.0/10` (Tailscale) lets the mesh's
+machines in without the code; only trust a network like that, never a LAN,
+where anyone can take an address.
+
+Agents on the other machine get it the way agents here get your desktop: only
+while you share it **on the machine it belongs to** (`bangboo local share`
+there). Every call the tools make says it is an agent's, and the served desktop
+holds it to that machine's share; a person, through a gateway, is not held.
+
 ## Give it to an agent
 
 phaethon registers it everywhere. By hand, it is a stdio MCP server:
@@ -232,6 +268,21 @@ The first run makes a master token in `~/.config/bangboo/gateway.token`,
 readable by you only (`BANGBOO_HOME` moves it). The gateway prints where the
 token is and never the token. It stops cleanly on Ctrl-C, handing back any desk
 a person had taken over.
+
+**Started by your app.** `bangboo gateway --embedded` is for a program that
+runs the gateway as part of itself: it takes a free loopback port, makes a
+master token that lives in its memory only, prints one JSON line on stdout when
+it is ready, and stops when its stdin closes, which happens by itself when your
+program exits, however it exits:
+
+```sh
+bangboo gateway --embedded
+# {"url":"http://127.0.0.1:51273","token":"c876…","component":"http://127.0.0.1:51273/embed/phaethon-desk.js","version":"v0.4.0","pid":60076}
+```
+
+`@phaethon/sdk` (in [js/](js/)) does this for Node, Bun and Electron, with a
+client for the API below, the element as a module, and a proxy for apps whose
+pages may only talk to their own origin.
 
 **Mint an embed token from your backend.** A page never gets the master token.
 It gets an embed token: good for one desk, for a while (`ttl_s`, 900 seconds
@@ -366,6 +417,13 @@ from it. `examples/` has both as plain HTML.
 | `GET /v1/desks/{host}/{id}/screenshot` | PNG, or `?format=jpeg&quality=&max_w=`. |
 | `POST /v1/desks/{host}/{id}/pause` | `{"paused": true}` takes the desk from agents, `false` gives it back. |
 | `GET /v1/desks/{host}/{id}/stream` | A WebSocket, with the embed token (or the master token in a header) and `?fps=&quality=&max_w=&input=0`. |
+| `GET /v1/version` | `{"bangboo", "os", "arch"}`. |
+| `GET /v1/hosts` | The hosts, never their tokens. |
+| `POST /v1/hosts` | `{"code": "hollow1-…", "name": …}` adds one and keeps it; `{"name", "urls", "token", "temporary": true}` adds one this gateway keeps in memory only, for machines your app finds itself. |
+| `DELETE /v1/hosts/{name}` | Forget one. |
+| `GET /v1/local` | This machine's desktop: whether it can be driven, whether a person has it, and the share. |
+| `PUT /v1/local/share` | `{"for_s": 7200, "shell": false, "files": false}` shares it with agents, a day at most, as `bangboo local share` does. |
+| `DELETE /v1/local/share` | Takes it back. |
 
 The stream is hollow's: the desk sends a JSON `hello` when its size changes,
 then a JPEG for every change and one every five seconds regardless; you send
@@ -386,6 +444,43 @@ ends every embed token. It is plain HTTP, meant for the same machine: put
 your own TLS in front of it before it goes further. A token for `local/desktop`
 lets its page use your own desktop as you, so make those `view_only` unless you
 mean it.
+
+## In your own program
+
+There is nothing to build and no source to carry.
+
+**Go.** The packages are public:
+
+```sh
+go get github.com/justin06lee/bangboo@latest
+```
+
+| Package | |
+|---|---|
+| `gateway` | The gateway (`New`, `Serve`, `Embed`), and a desktop served to other machines (`NewHost`, `Listen`, `TrustNetworks`). |
+| `local` | This machine's desktop as a desk: `Open(local.Person)`, the share, take-over. |
+| `hosts` | The hosts: from `hosts.json`, or kept in memory (`Open("")`, `Temporary`), over your own transport. |
+| `tools` | The tools agents call: `tools.NewSession(reg, "").Call(ctx, "computer", args)`. |
+| `mcp` | Those tools as an MCP server over stdio. |
+| `desk` | What a desk is to all of them, and hollow's. |
+
+`gateway/example_test.go` has a program that holds the gateway, one that puts a
+mesh's desktops in it, and a desktop served to a makima mesh. On a Mac the
+desktop is cgo (`CGO_ENABLED=1`, macOS 13 or later), and Screen Recording and
+Accessibility are granted to your app, which is what macOS sees running it.
+Without cgo the desktop says so, and the rest works.
+
+**Any other language.** Ship the `bangboo` binary with your app, start
+`bangboo gateway --embedded`, and use the HTTP API above. From npm, `@phaethon/sdk`
+carries the binary for macOS and Linux, and puts it where Electron, Tauri and
+`bun build --compile` want it; see [js/README.md](js/README.md).
+
+**Agents in your app.** `bangboo mcp` is the MCP server; give it to the agent
+however your harness takes a stdio server, for instance in the Claude Agent SDK:
+
+```js
+mcpServers: { bangboo: { command: '/path/to/bangboo', args: ['mcp'] } }
+```
 
 ## Layout
 

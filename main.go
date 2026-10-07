@@ -346,7 +346,7 @@ func cmdHost(ctx context.Context, args []string) error {
 			rest = fs.Args()[1:]
 		}
 		if len(pos) != 1 {
-			return errors.New("usage: bangboo host add CODE [--name NAME]   (the code comes from `hollow connect` on the host)")
+			return errors.New("usage: bangboo host add CODE [--name NAME]   (the code comes from `hollow connect` on a VM host, or `bangboo local serve` on a machine whose desktop you want)")
 		}
 		h, err := reg.Add(pos[0], *name)
 		if err != nil {
