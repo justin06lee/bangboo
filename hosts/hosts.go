@@ -68,7 +68,9 @@ type Registry struct {
 
 	// Transport, when set, carries every request to every host: for a
 	// program whose network is its own (a mesh on a userspace netstack).
-	// Set it before the first Client.
+	// Set it before the first Client. A host with more than one address is
+	// probed for the one that answers over the system's network (hollow's
+	// client.Hello), so give such a host the one address that works.
 	Transport http.RoundTripper
 
 	mu      sync.Mutex
