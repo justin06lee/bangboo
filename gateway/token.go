@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/justin06lee/bangboo/internal/hosts"
+	"github.com/justin06lee/bangboo/hosts"
 )
 
 // TokenPath is where the master token lives. Whatever starts the gateway

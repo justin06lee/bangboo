@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/justin06lee/bangboo/internal/desk"
+	"github.com/justin06lee/bangboo/desk"
 	"github.com/justin06lee/hollow/api"
 	"github.com/justin06lee/hollow/client"
 	xdraw "golang.org/x/image/draw"

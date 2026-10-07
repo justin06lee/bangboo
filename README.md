@@ -392,11 +392,11 @@ mean it.
 ```
 main.go             the CLI: mcp, tools, call, host, status, view, secret, gateway, local
 local.go            bangboo local, and bangboo view local
-internal/tools      the tools: desks, the computer, the browser, shell, files, windows, recording, secrets, the live view
-internal/desk       what a desk is to the tools, and hollow's desk
-internal/local      the desktop you are sitting at as a desk: the share, take-over, input, and a display per platform
-internal/mcp        MCP over stdio: the handshake, tools/list, tools/call, cancellation
-internal/hosts      the host registry, and scanning makima and Tailscale for hollows
-internal/gateway    the HTTP and WebSocket gateway, and the <phaethon-desk> web component it serves
+tools/              the tools: desks, the computer, the browser, shell, files, windows, recording, secrets, the live view
+desk/               what a desk is to the tools, and hollow's desk
+local/              the desktop you are sitting at as a desk: the share, take-over, input, and a display per platform
+mcp/                MCP over stdio: the handshake, tools/list, tools/call, cancellation
+hosts/              the host registry, and scanning makima and Tailscale for hollows
+gateway/            the HTTP and WebSocket gateway, and the <phaethon-desk> web component it serves
 examples/           the component and the player in plain HTML pages
 ```

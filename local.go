@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/justin06lee/bangboo/internal/gateway"
-	"github.com/justin06lee/bangboo/internal/local"
+	"github.com/justin06lee/bangboo/gateway"
+	"github.com/justin06lee/bangboo/local"
 )
 
 const localUsage = `bangboo local — the desktop you are sitting at, as a desk

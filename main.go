@@ -24,9 +24,9 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/justin06lee/bangboo/internal/hosts"
-	"github.com/justin06lee/bangboo/internal/mcp"
-	"github.com/justin06lee/bangboo/internal/tools"
+	"github.com/justin06lee/bangboo/hosts"
+	"github.com/justin06lee/bangboo/mcp"
+	"github.com/justin06lee/bangboo/tools"
 	"github.com/justin06lee/hollow/api"
 	"github.com/justin06lee/hollow/client"
 	"github.com/justin06lee/hollow/secrets"

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/justin06lee/bangboo/internal/tools"
+	"github.com/justin06lee/bangboo/tools"
 )
 
 func TestTokenFile(t *testing.T) {

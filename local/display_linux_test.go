@@ -6,7 +6,7 @@ package local
 // running `go test`. Point them at a throwaway server:
 //
 //	Xvfb :5 -screen 0 1280x800x24 & openbox &
-//	BANGBOO_LIVE=1 DISPLAY=:5 go test -run Live -v ./internal/local/
+//	BANGBOO_LIVE=1 DISPLAY=:5 go test -run Live -v ./local/
 //
 // They need xterm, xdotool and xclip, and skip what they cannot do without.
 // BANGBOO_LIVE_KEEP=1 leaves the terminals they open on the screen, for

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/justin06lee/bangboo/internal/local"
+	"github.com/justin06lee/bangboo/local"
 	"github.com/justin06lee/hollow/api"
 )
 

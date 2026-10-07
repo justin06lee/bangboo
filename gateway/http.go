@@ -15,9 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/justin06lee/bangboo/internal/desk"
-	"github.com/justin06lee/bangboo/internal/local"
-	"github.com/justin06lee/bangboo/internal/tools"
+	"github.com/justin06lee/bangboo/desk"
+	"github.com/justin06lee/bangboo/local"
+	"github.com/justin06lee/bangboo/tools"
 	"github.com/justin06lee/hollow/api"
 	"github.com/justin06lee/hollow/client"
 )

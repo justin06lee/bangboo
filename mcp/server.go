@@ -18,7 +18,7 @@ import (
 	"log"
 	"sync"
 
-	"github.com/justin06lee/bangboo/internal/tools"
+	"github.com/justin06lee/bangboo/tools"
 )
 
 // versions this server speaks, newest first.

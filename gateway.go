@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/justin06lee/bangboo/internal/gateway"
+	"github.com/justin06lee/bangboo/gateway"
 )
 
 // cmdGateway serves bangboo over HTTP and WebSocket, for apps that are not a

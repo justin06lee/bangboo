@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	deskpkg "github.com/justin06lee/bangboo/internal/desk"
+	deskpkg "github.com/justin06lee/bangboo/desk"
 	"github.com/justin06lee/hollow/api"
 )
 

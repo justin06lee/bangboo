@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/justin06lee/bangboo/internal/hosts"
+	"github.com/justin06lee/bangboo/hosts"
 )
 
 // The desktop is the user's own, so an agent gets it only when the user says
