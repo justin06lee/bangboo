@@ -306,6 +306,14 @@ func viewLocal(ctx context.Context, printOnly bool) error {
 	if _, err := local.Open(local.Person); err != nil {
 		return err
 	}
+	return viewThrough(ctx, "local", "your desktop", printOnly)
+}
+
+// viewThrough shows one desk live through a gateway of its own, on a free
+// loopback port for as long as the command runs: for the desks that have no
+// viewer of their own to link to — this machine's desktop, and another
+// machine's, served with bangboo local serve.
+func viewThrough(ctx context.Context, deskRef, what string, printOnly bool) error {
 	reg, err := registry()
 	if err != nil {
 		return err
@@ -330,7 +338,7 @@ func viewLocal(ctx context.Context, printOnly bool) error {
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ctx, ln) }()
 
-	u, err := mintLocalLink(ctx, ln.Addr().String(), token)
+	u, err := mintLink(ctx, ln.Addr().String(), token, deskRef)
 	if err != nil {
 		stop()
 		<-served
@@ -339,7 +347,7 @@ func viewLocal(ctx context.Context, printOnly bool) error {
 	if printOnly || !openBrowser(u) {
 		fmt.Println(u)
 	} else {
-		fmt.Println("opened your desktop in the browser")
+		fmt.Printf("opened %s in the browser\n", what)
 	}
 	fmt.Println("click into the screen to take it over; Ctrl-C here ends the view")
 	select {
@@ -351,10 +359,10 @@ func viewLocal(ctx context.Context, printOnly bool) error {
 	return nil
 }
 
-// mintLocalLink asks a gateway for a link to the local desk that lasts the
-// session, using the master token only on this machine's loopback.
-func mintLocalLink(ctx context.Context, addr, token string) (string, error) {
-	body, _ := json.Marshal(map[string]any{"desk": "local", "ttl_s": 12 * 3600})
+// mintLink asks a gateway for a link to a desk that lasts the session, using
+// the master token only on this machine's loopback.
+func mintLink(ctx context.Context, addr, token, deskRef string) (string, error) {
+	body, _ := json.Marshal(map[string]any{"desk": deskRef, "ttl_s": 12 * 3600})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+addr+"/v1/embed", bytes.NewReader(body))
 	if err != nil {
 		return "", err
@@ -374,7 +382,7 @@ func mintLocalLink(ctx context.Context, addr, token string) (string, error) {
 		return "", err
 	}
 	if res.StatusCode != http.StatusOK || out.URL == "" {
-		return "", fmt.Errorf("the desktop cannot be viewed: %s", orStatus(out.Error, res.Status))
+		return "", fmt.Errorf("%s cannot be viewed: %s", deskRef, orStatus(out.Error, res.Status))
 	}
 	return out.URL, nil
 }

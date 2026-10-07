@@ -622,6 +622,16 @@ func cmdView(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		// Another machine's desktop has no viewer of its own: it is shown
+		// through a gateway here, as this machine's is.
+		if st, err := c.Status(ctx); err == nil && st.Backend == desk.DesktopBackend {
+			handle := p.host + "/" + local.ID
+			if len(picks) > 1 {
+				fmt.Printf("%s is a desktop: bangboo view %s\n", p.host, handle)
+				continue
+			}
+			return viewThrough(ctx, handle, handle, *printOnly)
+		}
 		u, err := c.ViewURL(ctx, p.desk)
 		if err != nil {
 			return fmt.Errorf("%s: %w", p.host, err)
