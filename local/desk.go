@@ -80,15 +80,15 @@ func (d *Desk) gate(p perm, mutating bool) error {
 	switch p {
 	case permShell:
 		if !sh.Shell {
-			return errors.New("the user shared their desktop's screen but not commands: `bangboo local share --shell` allows shell")
+			return refusal("the user shared their desktop's screen but not commands: `bangboo local share --shell` allows shell")
 		}
 	case permFiles:
 		if !sh.Files {
-			return errors.New("the user shared their desktop's screen but not its files: `bangboo local share --files` allows file tools")
+			return refusal("the user shared their desktop's screen but not its files: `bangboo local share --files` allows file tools")
 		}
 	}
 	if mutating && PersonHasIt() {
-		return errPaused
+		return ErrPaused
 	}
 	return nil
 }
@@ -597,14 +597,14 @@ func (d *Desk) SetClipboard(_ context.Context, text string) error {
 
 // ---- what the desktop does not do yet -------------------------------------
 
-var errNoRecord = errors.New("recording is not available on the user's own desktop yet; take screenshots with the computer tool")
+var errNoRecord error = missing("recording is not available on the user's own desktop yet; take screenshots with the computer tool")
 
 func (d *Desk) RecordStart(context.Context, int) error { return errNoRecord }
 func (d *Desk) RecordStop(context.Context) ([]byte, error) {
 	return nil, errNoRecord
 }
 
-var errNoBrowser = errors.New("the browser tools drive the Chromium on a VM desk. On the user's own desktop use the computer tool: its screenshots and clicks work in whatever browser they have open")
+var errNoBrowser error = missing("the browser tools drive the Chromium on a VM desk. On the user's own desktop use the computer tool: its screenshots and clicks work in whatever browser they have open")
 
 func (d *Desk) BrowserOpen(context.Context, api.BrowserOpen) (api.BrowserResult, error) {
 	return api.BrowserResult{}, errNoBrowser

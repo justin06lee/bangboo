@@ -11,8 +11,11 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"runtime"
+	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/justin06lee/bangboo/gateway"
@@ -27,6 +30,10 @@ const localUsage = `bangboo local — the desktop you are sitting at, as a desk
   bangboo local unshare take it back
   bangboo local status  what is shared, and whether a person has the desk
   bangboo local check   take one frame and read the pointer, to see that it works
+  bangboo local serve [--trust CIDR] [--view-only] [--port 7078]
+                        serve this desktop to your other machines, on loopback and
+                        your mesh (makima, Tailscale): it prints a code, and
+                        'bangboo host add CODE' there makes it NAME/desktop
 
 You always have it: 'bangboo view local' shows it live in a browser and lets you
 click around in it. To put it in another app, run 'bangboo gateway' and embed
@@ -54,6 +61,8 @@ func cmdLocal(args []string) error {
 		return localStatus()
 	case "check":
 		return localCheck()
+	case "serve":
+		return localServe(args[1:])
 	case "help", "-h", "--help":
 		fmt.Print(localUsage)
 		return nil
@@ -85,6 +94,136 @@ func localShare(args []string) error {
 	}
 	fmt.Println("take it back any time with `bangboo local unshare`; agents wait while you are using it")
 	return nil
+}
+
+// localServe serves this machine's desktop to other machines, as a host
+// another bangboo adds with a connect code. Whoever adds it has the desktop
+// as you do, so the code is as private as a password.
+func localServe(args []string) error {
+	fs := flag.NewFlagSet("local serve", flag.ContinueOnError)
+	port := fs.Int("port", 7078, "the port, on loopback and every mesh address")
+	var fixed, trusted, names []string
+	fs.Func("addr", "listen on this host:port instead of loopback and the mesh (repeat for more)", func(v string) error {
+		fixed = append(fixed, v)
+		return nil
+	})
+	fs.Func("trust", "a network (CIDR) whose machines get in without the token, because the network proves who they are: 10.77.0.0/16 for makima, 100.64.0.0/10 for Tailscale (repeat for more)", func(v string) error {
+		trusted = append(trusted, strings.Split(v, ",")...)
+		return nil
+	})
+	fs.Func("trust-name", "a host name trusted machines may reach this desktop by, such as studio.makima (repeat for more)", func(v string) error {
+		names = append(names, v)
+		return nil
+	})
+	name := fs.String("name", "", "what the desktop calls itself (default: this machine's name)")
+	viewOnly := fs.Bool("view-only", false, "serve the screen only: no input, commands, files or clipboard, for anyone")
+	newToken := fs.Bool("new-token", false, "make a new token, turning away every machine that added the old one")
+	embedded := fs.Bool("embedded", false, "for an app that starts it: one JSON line on stdout when ready, and a stop when stdin closes")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("local serve: unexpected %q", fs.Arg(0))
+	}
+	if *port < 1 || *port > 65535 {
+		return errors.New("--port has to be a port number")
+	}
+	token, err := gateway.HostToken(*newToken)
+	if err != nil {
+		return err
+	}
+	cfg := gateway.HostConfig{Name: *name, Token: token, Names: names, ViewOnly: *viewOnly, Version: version,
+		Logf: log.New(os.Stderr, "local serve: ", log.LstdFlags).Printf}
+	if len(trusted) > 0 {
+		if cfg.Trust, err = gateway.TrustNetworks(trusted...); err != nil {
+			return err
+		}
+	}
+	auto := len(fixed) == 0
+	cfg.URLs = func() []string { return serveURLs(*port, fixed, auto) }
+	h, err := gateway.NewHost(cfg)
+	if err != nil {
+		return err
+	}
+	if err := usable(); err != nil {
+		fmt.Fprintf(os.Stderr, "warning: this desktop cannot be driven from here yet: %v\n", err)
+	}
+
+	base, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second,
+		BaseContext: func(net.Listener) context.Context { return base }}
+	ls, err := gateway.Listen(srv, fixed, *port, auto, cfg.Logf)
+	if err != nil {
+		return err
+	}
+	defer ls.Close()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	urls := serveURLs(*port, fixed, auto)
+	code := h.Connect(urls)
+	if *embedded {
+		ctx = lifeline(ctx)
+		if err := readyLine(map[string]any{"name": h.Name(), "code": code, "urls": urls, "listening": ls.Bound(),
+			"view_only": *viewOnly, "trust": trusted, "version": version, "pid": os.Getpid()}); err != nil {
+			return err
+		}
+	} else {
+		fmt.Printf("serving %s's desktop on %s\n", h.Name(), strings.Join(ls.Bound(), ", "))
+		if len(trusted) > 0 {
+			fmt.Printf("  trusted networks  %s (no token needed from there)\n", strings.Join(trusted, ", "))
+		}
+		if *viewOnly {
+			fmt.Println("  view-only         the screen, and nothing else")
+		}
+		fmt.Printf("\non another machine, add it with:\n\n  bangboo host add %s\n\n", code)
+		fmt.Printf("It is then %s/desktop there. Whoever has this code has your desktop as you do;\n"+
+			"`bangboo local serve --new-token` turns away everyone who has the old one. Agents there\n"+
+			"get it only while you share it here (bangboo local share).\n", h.Name())
+	}
+
+	select {
+	case <-ctx.Done():
+	case err = <-ls.Err():
+	}
+	sctx, done := context.WithTimeout(context.Background(), 5*time.Second)
+	defer done()
+	_ = srv.Shutdown(sctx)
+	cancel()
+	h.Wait(6 * time.Second)
+	return err
+}
+
+// serveURLs is where another machine reaches a served desktop: loopback and
+// the mesh on port, or exactly the addresses given, with an address on every
+// interface named as the mesh and loopback on its port.
+func serveURLs(port int, fixed []string, auto bool) []string {
+	if auto {
+		return gateway.URLs(port, nil)
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, a := range fixed {
+		h, p, err := net.SplitHostPort(a)
+		if err != nil {
+			continue
+		}
+		var us []string
+		if ip := net.ParseIP(h); h == "" || (ip != nil && ip.IsUnspecified()) {
+			n, _ := strconv.Atoi(p)
+			us = gateway.URLs(n, nil)
+		} else {
+			us = []string{"http://" + net.JoinHostPort(h, p)}
+		}
+		for _, u := range us {
+			if !seen[u] {
+				seen[u] = true
+				out = append(out, u)
+			}
+		}
+	}
+	return out
 }
 
 func shareWhat(sh local.Share) string {

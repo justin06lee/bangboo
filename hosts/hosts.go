@@ -10,14 +10,17 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/justin06lee/bangboo/desk"
 	"github.com/justin06lee/hollow/client"
 )
 
@@ -27,10 +30,25 @@ type Host struct {
 	URLs  []string  `json:"urls"`
 	Token string    `json:"token"`
 	Added time.Time `json:"added"`
+
+	// Temporary is a host this process found for itself — a peer on a mesh
+	// it watches, say — and keeps in memory only: it is never written to
+	// hosts.json, and it is gone when the process is.
+	Temporary bool `json:"-"`
 }
 
-// Dir is where bangboo keeps its state. BANGBOO_HOME moves it.
+var dirOverride atomic.Pointer[string]
+
+// SetDir moves bangboo's state for this process: for a program that embeds
+// bangboo and keeps its own state somewhere of its own. "" goes back to the
+// default. Set it before anything is loaded.
+func SetDir(dir string) { dirOverride.Store(&dir) }
+
+// Dir is where bangboo keeps its state. SetDir moves it, then BANGBOO_HOME.
 func Dir() string {
+	if p := dirOverride.Load(); p != nil && *p != "" {
+		return *p
+	}
 	if v := os.Getenv("BANGBOO_HOME"); v != "" {
 		return v
 	}
@@ -48,8 +66,14 @@ func Dir() string {
 type Registry struct {
 	path string
 
+	// Transport, when set, carries every request to every host: for a
+	// program whose network is its own (a mesh on a userspace netstack).
+	// Set it before the first Client.
+	Transport http.RoundTripper
+
 	mu      sync.Mutex
-	hosts   []Host
+	hosts   []Host // in hosts.json
+	temp    []Host // Temporary: this process only
 	clients map[string]*client.Client
 }
 
@@ -59,7 +83,16 @@ type file struct {
 
 // Load reads the registry. A missing file is an empty registry.
 func Load() (*Registry, error) {
-	r := &Registry{path: filepath.Join(Dir(), "hosts.json"), clients: map[string]*client.Client{}}
+	return Open(filepath.Join(Dir(), "hosts.json"))
+}
+
+// Open reads the registry kept at path. A missing file is an empty registry;
+// path "" is one that is never written, for hosts that are all Temporary.
+func Open(path string) (*Registry, error) {
+	r := &Registry{path: path, clients: map[string]*client.Client{}}
+	if path == "" {
+		return r, nil
+	}
 	data, err := os.ReadFile(r.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return r, nil
@@ -76,6 +109,9 @@ func Load() (*Registry, error) {
 }
 
 func (r *Registry) save() error {
+	if r.path == "" {
+		return errors.New("this registry keeps temporary hosts only")
+	}
 	if err := os.MkdirAll(filepath.Dir(r.path), 0o700); err != nil {
 		return err
 	}
@@ -94,7 +130,7 @@ func (r *Registry) save() error {
 func (r *Registry) List() []Host {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	out := append([]Host(nil), r.hosts...)
+	out := append(append([]Host(nil), r.hosts...), r.temp...)
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
@@ -103,9 +139,15 @@ func (r *Registry) List() []Host {
 func (r *Registry) Get(name string) (Host, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, h := range r.hosts {
-		if h.Name == name {
-			return h, true
+	return r.getLocked(name)
+}
+
+func (r *Registry) getLocked(name string) (Host, bool) {
+	for _, list := range [][]Host{r.hosts, r.temp} {
+		for _, h := range list {
+			if h.Name == name {
+				return h, true
+			}
 		}
 	}
 	return Host{}, false
@@ -119,15 +161,99 @@ func (r *Registry) Client(name string) (*client.Client, error) {
 	if c, ok := r.clients[name]; ok {
 		return c, nil
 	}
-	for _, h := range r.hosts {
-		if h.Name == name {
-			c := client.NewMulti(h.URLs, h.Token)
-			c.Name = h.Name
-			r.clients[name] = c
-			return c, nil
+	h, ok := r.getLocked(name)
+	if !ok {
+		return nil, fmt.Errorf("no host called %q; bangboo host ls shows the ones there are", name)
+	}
+	c := client.NewMulti(h.URLs, h.Token)
+	c.Name = h.Name
+	next := r.Transport
+	if next == nil {
+		next = http.DefaultTransport
+	}
+	c.HTTP = &http.Client{Transport: roleTransport{next: next}}
+	r.clients[name] = c
+	return c, nil
+}
+
+// roleTransport says, on a request made for an agent, that it is one: a
+// desktop served from another machine then holds the agent to what its
+// owner shared. A hollow host ignores it.
+type roleTransport struct{ next http.RoundTripper }
+
+func (t roleTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if desk.IsAgent(req.Context()) {
+		req = req.Clone(req.Context())
+		req.Header.Set(desk.RoleHeader, "agent")
+	}
+	return t.next.RoundTrip(req)
+}
+
+// CheckName says whether a host may be called name. "local" is what the
+// tools call the desktop you are sitting at.
+func CheckName(name string) error {
+	if name == "" {
+		return errors.New("a host needs a name")
+	}
+	if strings.ContainsAny(name, "/ \t\r\n") {
+		return fmt.Errorf("host name %q may not contain a slash or a space", name)
+	}
+	if name == "local" {
+		return errors.New(`"local" is reserved for the desktop you are sitting at (bangboo local); pick another name`)
+	}
+	return nil
+}
+
+// Put adds a host, replacing any of the same name, and writes hosts.json
+// unless the host is Temporary.
+func (r *Registry) Put(h Host) error {
+	if err := CheckName(h.Name); err != nil {
+		return err
+	}
+	var urls []string
+	for _, u := range h.URLs {
+		if u = strings.TrimRight(strings.TrimSpace(u), "/"); u != "" {
+			urls = append(urls, u)
 		}
 	}
-	return nil, fmt.Errorf("no host called %q; bangboo host ls shows the ones there are", name)
+	if len(urls) == 0 {
+		return fmt.Errorf("host %s has no address", h.Name)
+	}
+	h.URLs = urls
+	if h.Added.IsZero() {
+		h.Added = time.Now().UTC().Truncate(time.Second)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	wasSaved := r.dropLocked(h.Name)
+	if h.Temporary {
+		r.temp = append(r.temp, h)
+		if wasSaved {
+			return r.save()
+		}
+		return nil
+	}
+	r.hosts = append(r.hosts, h)
+	return r.save()
+}
+
+// dropLocked forgets a host by name, saying whether it was in hosts.json.
+func (r *Registry) dropLocked(name string) (saved bool) {
+	delete(r.clients, name)
+	for i, h := range r.hosts {
+		if h.Name == name {
+			r.hosts = append(r.hosts[:i], r.hosts[i+1:]...)
+			saved = true
+			break
+		}
+	}
+	for i, h := range r.temp {
+		if h.Name == name {
+			r.temp = append(r.temp[:i], r.temp[i+1:]...)
+			break
+		}
+	}
+	return saved
 }
 
 // Add puts a host in the registry from a connect code, replacing one of the
@@ -144,12 +270,8 @@ func (r *Registry) Add(code, name string) (Host, error) {
 	if name == "" {
 		name = hostOf(c.Addresses()[0])
 	}
-	if strings.ContainsAny(name, "/ ") {
-		return Host{}, fmt.Errorf("host name %q may not contain a slash or a space", name)
-	}
-	// "local" is what the tools call the desktop you are sitting at.
-	if name == "local" {
-		return Host{}, errors.New(`"local" is reserved for the desktop you are sitting at (bangboo local); pick another name with --name`)
+	if err := CheckName(name); err != nil {
+		return Host{}, err
 	}
 	local := sameMachine(c.Name)
 	var urls []string
@@ -163,34 +285,20 @@ func (r *Registry) Add(code, name string) (Host, error) {
 		return Host{}, errors.New("the code has only loopback addresses, and names another machine; mint one with an address this machine can reach: hollow connect --url http://HOST:7070")
 	}
 	h := Host{Name: name, URLs: urls, Token: c.Token, Added: time.Now().UTC().Truncate(time.Second)}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	replaced := false
-	for i := range r.hosts {
-		if r.hosts[i].Name == name {
-			r.hosts[i] = h
-			replaced = true
-		}
-	}
-	if !replaced {
-		r.hosts = append(r.hosts, h)
-	}
-	delete(r.clients, name)
-	return h, r.save()
+	return h, r.Put(h)
 }
 
 // Remove takes a host out.
 func (r *Registry) Remove(name string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for i, h := range r.hosts {
-		if h.Name == name {
-			r.hosts = append(r.hosts[:i], r.hosts[i+1:]...)
-			delete(r.clients, name)
-			return r.save()
-		}
+	if _, ok := r.getLocked(name); !ok {
+		return fmt.Errorf("no host called %q", name)
 	}
-	return fmt.Errorf("no host called %q", name)
+	if r.dropLocked(name) {
+		return r.save()
+	}
+	return nil
 }
 
 func hostOf(raw string) string {

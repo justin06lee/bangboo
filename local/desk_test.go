@@ -170,7 +170,7 @@ func TestAPersonUsingTheDeskPausesAgents(t *testing.T) {
 	if err := Claim(); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Input(ctx, api.Input{Action: api.InputMove, X: p(1), Y: p(1)}); !errors.Is(err, errPaused) {
+	if err := d.Input(ctx, api.Input{Action: api.InputMove, X: p(1), Y: p(1)}); !errors.Is(err, ErrPaused) {
 		t.Fatalf("Input while a person has the desk: %v", err)
 	}
 	// Looking is still allowed, as on a VM desk.

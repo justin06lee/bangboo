@@ -122,7 +122,9 @@ func (s *Session) Call(ctx context.Context, name string, args json.RawMessage) R
 			if len(args) == 0 || string(args) == "null" {
 				args = json.RawMessage("{}")
 			}
-			res, err := t.run(ctx, s, args)
+			// Every call is an agent's: a desktop on another machine holds
+			// it to what that machine's owner shared.
+			res, err := t.run(desk.AsAgent(ctx), s, args)
 			if err != nil {
 				return Result{IsError: true, Content: []Content{text("%s", explain(err))}}
 			}

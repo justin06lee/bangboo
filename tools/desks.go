@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/justin06lee/bangboo/desk"
 	"github.com/justin06lee/bangboo/local"
 	"github.com/justin06lee/hollow/api"
 	"github.com/justin06lee/hollow/client"
@@ -91,6 +92,11 @@ func runHosts(ctx context.Context, s *Session, _ json.RawMessage) (Result, error
 			continue
 		}
 		st := h.st
+		if st.Backend == desk.DesktopBackend {
+			fmt.Fprintf(&b, "%s — the desktop of %s, served from that machine (%s): one desk, %s/%s, that you get only while its owner shares it there\n",
+				h.name, st.Name, h.url, h.name, local.ID)
+			continue
+		}
 		fmt.Fprintf(&b, "%s — hollow %s at %s · %d cpu · %.1f of %.1f GB free · %d desk(s)\n",
 			h.name, st.Version, h.url, st.CPUs, float64(st.FreeMB)/1024, float64(st.MemMB)/1024, st.Desks)
 		if !st.Ready {
@@ -206,6 +212,9 @@ func (s *Session) pickHost(ctx context.Context, osName string, memMB int) (strin
 		switch {
 		case h.err != nil:
 			why = append(why, fmt.Sprintf("%s: unreachable (%v)", h.name, h.err))
+			continue
+		case h.st.Backend == desk.DesktopBackend:
+			why = append(why, fmt.Sprintf("%s: another machine's desktop, which starts no VMs", h.name))
 			continue
 		case !h.st.Ready:
 			why = append(why, fmt.Sprintf("%s: cannot start VMs (%s)", h.name, h.st.Problem))

@@ -126,6 +126,7 @@ func (s *Server) dialUpstream(ctx context.Context, c *client.Client, host, id st
 	}
 	u := wsBase(base) + "/v1/desks/" + url.PathEscape(id) + "/stream?" + q.Encode()
 	conn, resp, err := websocket.Dial(ctx, u, &websocket.DialOptions{
+		HTTPClient: c.HTTP,
 		HTTPHeader: http.Header{"Authorization": {"Bearer " + c.Token}, "User-Agent": {client.UserAgent}},
 	})
 	if err == nil {
@@ -155,6 +156,16 @@ type viewSessions struct {
 type viewSession struct {
 	jar  http.CookieJar
 	base string
+	rt   http.RoundTripper
+}
+
+// transportOf is what carries a host's requests: the registry's, so a
+// program with a network of its own reaches its hosts through it.
+func transportOf(c *client.Client) http.RoundTripper {
+	if c.HTTP != nil && c.HTTP.Transport != nil {
+		return c.HTTP.Transport
+	}
+	return http.DefaultTransport
 }
 
 func newViewSessions() *viewSessions { return &viewSessions{m: map[string]*viewSession{}} }
@@ -179,7 +190,7 @@ func (v *viewSessions) get(ctx context.Context, c *client.Client, host string, f
 	if err != nil {
 		return nil, err
 	}
-	hc := &http.Client{Jar: jar, Timeout: 15 * time.Second}
+	hc := &http.Client{Jar: jar, Timeout: 15 * time.Second, Transport: transportOf(c)}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
 	if err != nil {
 		return nil, err
@@ -192,7 +203,7 @@ func (v *viewSessions) get(ctx context.Context, c *client.Client, host string, f
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("the host's viewer answered %d to its own link", resp.StatusCode)
 	}
-	vs := &viewSession{jar: jar, base: base}
+	vs := &viewSession{jar: jar, base: base, rt: transportOf(c)}
 	v.m[host] = vs
 	return vs, nil
 }
@@ -204,7 +215,7 @@ func (s *Server) dialViaView(ctx context.Context, c *client.Client, host, id, qu
 			return nil, err
 		}
 		conn, resp, err := websocket.Dial(ctx, wsBase(vs.base)+"/view/api/desks/"+url.PathEscape(id)+"/stream?"+query, &websocket.DialOptions{
-			HTTPClient: &http.Client{Jar: vs.jar},
+			HTTPClient: &http.Client{Jar: vs.jar, Transport: vs.rt},
 			// The viewer serves its own pages only: the stream wants the
 			// host's origin, as a browser on its page would send.
 			HTTPHeader: http.Header{"Origin": {vs.base}},

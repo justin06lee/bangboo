@@ -33,6 +33,13 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /v1/desks/{path...}", s.handleDeskGET)
 	m.HandleFunc("POST /v1/desks/{path...}", s.handleDeskPOST)
 	m.HandleFunc("POST /v1/embed", s.handleEmbed)
+	m.HandleFunc("GET /v1/version", s.handleVersion)
+	m.HandleFunc("GET /v1/hosts", s.handleHosts)
+	m.HandleFunc("POST /v1/hosts", s.handleHostAdd)
+	m.HandleFunc("DELETE /v1/hosts/{name}", s.handleHostRemove)
+	m.HandleFunc("GET /v1/local", s.handleLocal)
+	m.HandleFunc("PUT /v1/local/share", s.handleShare)
+	m.HandleFunc("DELETE /v1/local/share", s.handleUnshare)
 	m.HandleFunc("GET /embed/phaethon-desk.js", s.handleComponent)
 	m.HandleFunc("GET /embed/desk", s.handleEmbedPage)
 	m.HandleFunc("GET /embed/player.js", s.handleAsset("web/player.js", "text/javascript; charset=utf-8"))
@@ -573,11 +580,46 @@ func (s *Server) handleEmbed(w http.ResponseWriter, r *http.Request) {
 	if r.TLS != nil {
 		scheme = "https"
 	}
-	u := url.URL{Scheme: scheme, Host: r.Host, Path: "/embed/desk", RawQuery: url.Values{"desk": {handle}, "t": {tok}}.Encode()}
+	e := Embed{Token: tok, Desk: handle, Expires: exp, ViewOnly: req.ViewOnly}
+	u := url.URL{Scheme: scheme, Host: r.Host, Path: "/embed/desk", RawQuery: e.Query()}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"url": u.String(), "token": tok, "expires": exp.UTC().Format(time.RFC3339),
 		"desk": handle, "ttl_s": int(ttl / time.Second), "view_only": req.ViewOnly,
 	})
+}
+
+// Embed is an embed token, minted from Go by a program that runs the
+// gateway itself (Server.Embed): what a page needs to show one desk.
+type Embed struct {
+	Token    string
+	Desk     string // the handle it is scoped to: host/id, or local/desktop
+	Expires  time.Time
+	ViewOnly bool
+}
+
+// Query is the player page's query for this token: the gateway serves the
+// page at /embed/desk?<Query>, which is what a plain iframe opens.
+func (e Embed) Query() string { return url.Values{"desk": {e.Desk}, "t": {e.Token}}.Encode() }
+
+// Embed mints an embed token for one desk — host/id, local, or a desk's id
+// or name — good for ttl (15 minutes for 0, at most 12 hours). It is what
+// POST /v1/embed does, for a program that holds the gateway in-process.
+func (s *Server) Embed(ctx context.Context, deskRef string, ttl time.Duration, viewOnly bool) (Embed, error) {
+	switch {
+	case ttl <= 0:
+		ttl = defaultTTL
+	case ttl > maxTTL:
+		ttl = maxTTL
+	}
+	handle, err := s.resolveDesk(ctx, deskRef)
+	if err != nil {
+		return Embed{}, err
+	}
+	tok, exp, err := s.embeds.mint(handle, ttl, viewOnly)
+	if err != nil {
+		return Embed{}, err
+	}
+	return Embed{Token: tok, Desk: handle, Expires: exp, ViewOnly: viewOnly}, nil
 }
 
 // queryInt reads a number from the query, clamped.

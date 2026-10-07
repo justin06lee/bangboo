@@ -125,3 +125,8 @@ var (
 	_ Desk   = (*Hollow)(nil)
 	_ Viewer = (*Hollow)(nil)
 )
+
+// DesktopBackend is what a desktop served to other machines (bangboo local
+// serve) says its backend is, where a hollow host names its VMs': it has one
+// desk, called desktop, and starts no VMs.
+const DesktopBackend = "desktop"

@@ -318,6 +318,7 @@ type env struct {
 
 type envOpts struct {
 	hollow     bool
+	hosts      []hosts.Host // more hosts in hosts.json
 	origins    []string
 	newSession func() Caller
 	noLocal    bool
@@ -328,9 +329,13 @@ func newEnv(t *testing.T, o envOpts) *env {
 	home := t.TempDir()
 	t.Setenv("BANGBOO_HOME", home)
 	e := &env{t: t, disp: newFakeDisplay(64, 40)}
+	var list []hosts.Host
 	if o.hollow {
 		e.hollow = newFakeHollow(t)
-		hj, _ := json.Marshal(map[string]any{"hosts": []hosts.Host{{Name: "tenet", URLs: []string{e.hollow.srv.URL}, Token: hostToken}}})
+		list = append(list, hosts.Host{Name: "tenet", URLs: []string{e.hollow.srv.URL}, Token: hostToken})
+	}
+	if list = append(list, o.hosts...); len(list) > 0 {
+		hj, _ := json.Marshal(map[string]any{"hosts": list})
 		if err := os.WriteFile(filepath.Join(home, "hosts.json"), hj, 0o600); err != nil {
 			t.Fatal(err)
 		}

@@ -71,6 +71,16 @@ func LoadToken() (string, error) {
 	}
 }
 
+// NewToken is a fresh master token that is never written anywhere: for a
+// gateway an app starts and talks to alone (bangboo gateway --embedded).
+func NewToken() (string, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(raw), nil
+}
+
 // isMaster compares in constant time.
 func isMaster(master, got string) bool {
 	return got != "" && subtle.ConstantTimeCompare([]byte(master), []byte(got)) == 1

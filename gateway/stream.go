@@ -159,6 +159,10 @@ type streamSession struct {
 	sp     streamParams
 	handle string
 	p      port
+	// forwarded is a stream another gateway opened for its own viewer: it
+	// passes on the pointer only while its viewer holds the desk, so every
+	// move it sends is meant.
+	forwarded bool
 
 	mu      sync.Mutex
 	release func()
@@ -187,7 +191,11 @@ func (ss *streamSession) takeOver(ctx context.Context) error {
 	}
 	ss.release = rel
 	ss.s.logf("%s: taken over from a stream", ss.handle)
-	_ = ss.k.json(map[string]any{"type": "takeover", "held": true})
+	// A forwarded stream's gateway tells its own viewers; said here too, they
+	// would hear it twice.
+	if !ss.forwarded {
+		_ = ss.k.json(map[string]any{"type": "takeover", "held": true})
+	}
 	return nil
 }
 
@@ -202,7 +210,7 @@ func (ss *streamSession) handBack(tell bool) {
 	}
 	rel()
 	ss.s.logf("%s: handed back", ss.handle)
-	if tell {
+	if tell && !ss.forwarded {
 		_ = ss.k.json(map[string]any{"type": "takeover", "held": false})
 	}
 }
@@ -232,7 +240,7 @@ func (ss *streamSession) onMessage(ctx context.Context, data []byte) {
 	}
 	// Hovering is not using: the pointer of a desk somebody may be using, or
 	// the machine's own, does not follow a mouse that has not taken it.
-	if in.T == "move" && !ss.isHeld() {
+	if in.T == "move" && !ss.isHeld() && !ss.forwarded {
 		return
 	}
 	if err := ss.takeOver(ctx); err != nil {
@@ -290,6 +298,17 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request, p principa
 		writeErr(w, http.StatusUpgradeRequired, "this is a WebSocket: connect with ws:// or wss://")
 		return
 	}
+	var deadline time.Time
+	if !p.master {
+		deadline = p.emb.expires
+	}
+	s.pump(w, r, st, sp, deadline, false)
+}
+
+// pump runs a prepared stream to its end: it upgrades, sends the screen,
+// applies what the viewer sends, and hands back what the viewer took. A
+// stream with a deadline closes when it passes, saying why.
+func (s *Server) pump(w http.ResponseWriter, r *http.Request, st *streamer, sp streamParams, deadline time.Time, forwarded bool) {
 	defer st.cleanup()
 
 	// The origin was checked with everything else, before any route.
@@ -309,14 +328,14 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request, p principa
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	run := ctx
-	if !p.master {
+	if !deadline.IsZero() {
 		var stop context.CancelFunc
-		run, stop = context.WithDeadline(ctx, p.emb.expires)
+		run, stop = context.WithDeadline(ctx, deadline)
 		defer stop()
 	}
 
 	k := &sink{c: c, ctx: ctx}
-	ss := &streamSession{s: s, k: k, sp: sp, handle: st.handle, p: st.port}
+	ss := &streamSession{s: s, k: k, sp: sp, handle: st.handle, p: st.port, forwarded: forwarded}
 	// Whatever the reason the stream ends, a desk a person held is handed back.
 	defer ss.handBack(false)
 

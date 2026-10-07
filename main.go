@@ -24,7 +24,9 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/justin06lee/bangboo/desk"
 	"github.com/justin06lee/bangboo/hosts"
+	"github.com/justin06lee/bangboo/local"
 	"github.com/justin06lee/bangboo/mcp"
 	"github.com/justin06lee/bangboo/tools"
 	"github.com/justin06lee/hollow/api"
@@ -425,6 +427,7 @@ type hostRow struct {
 	Reach   string      `json:"reachable_at,omitempty"`
 	Error   string      `json:"error,omitempty"`
 	Version string      `json:"version,omitempty"`
+	Backend string      `json:"backend,omitempty"` // "desktop" for another machine's desktop (bangboo local serve)
 	FreeMB  int         `json:"free_mb,omitempty"`
 	Desks   int         `json:"desks"`
 	Images  []api.Image `json:"images,omitempty"`
@@ -445,7 +448,7 @@ func hostList(ctx context.Context, reg *hosts.Registry, asJSON bool) error {
 				var st api.Status
 				if st, err = c.Status(cctx); err == nil {
 					r.Reach, _ = c.Reachable(cctx)
-					r.Version, r.FreeMB, r.Desks, r.Images = st.Version, st.FreeMB, st.Desks, st.Images
+					r.Version, r.Backend, r.FreeMB, r.Desks, r.Images = st.Version, st.Backend, st.FreeMB, st.Desks, st.Images
 				}
 			}
 			if err != nil {
@@ -471,6 +474,10 @@ func hostList(ctx context.Context, reg *hosts.Registry, asJSON bool) error {
 	for _, r := range rows {
 		if r.Error != "" {
 			fmt.Fprintf(tw, "%s\t-\t-\t-\t-\t%s\n", r.Name, r.Error)
+			continue
+		}
+		if r.Backend == desk.DesktopBackend {
+			fmt.Fprintf(tw, "%s\t%s\t%s\t-\t%d\ta desktop: %s/%s\n", r.Name, r.Reach, r.Version, r.Desks, r.Name, local.ID)
 			continue
 		}
 		var imgs []string

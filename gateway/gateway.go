@@ -58,6 +58,9 @@ type Config struct {
 	// Sessions live in memory only, so no two apps share a current desk.
 	NewSession func() Caller
 
+	// Version is what GET /v1/version says the gateway is.
+	Version string
+
 	// Logf, when set, hears what happened: streams opening, desks taken over.
 	Logf func(format string, args ...any)
 }

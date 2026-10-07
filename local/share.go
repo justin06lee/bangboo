@@ -3,7 +3,6 @@ package local
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -106,4 +105,19 @@ func PersonHasIt() bool {
 	return err == nil && time.Since(st.ModTime()) < personWindow
 }
 
-var errPaused = fmt.Errorf("a person has taken this desk over and is using it; wait for them to hand it back (desk_list shows when, screenshots still work)")
+// ErrPaused is what an agent hears when a person is using the desk.
+var ErrPaused = errors.New("a person has taken this desk over and is using it; wait for them to hand it back (desk_list shows when, screenshots still work)")
+
+// refusal is a part of the desktop the user did not share. It is
+// ErrNotShared to errors.Is, with words that say which part.
+type refusal string
+
+func (r refusal) Error() string { return string(r) }
+func (refusal) Unwrap() error   { return ErrNotShared }
+
+// missing is what the desktop cannot do yet. It is errors.ErrUnsupported to
+// errors.Is, with words that say what to do instead.
+type missing string
+
+func (m missing) Error() string { return string(m) }
+func (missing) Unwrap() error   { return errors.ErrUnsupported }
