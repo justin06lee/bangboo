@@ -318,8 +318,8 @@ server.on("upgrade", (req, socket, head) => {
 `allow: "all"` passes on every route instead; the gateway's own checks still
 apply. The proxy drops `Origin`, so an app that accepts WebSockets from pages
 on other origins checks `Origin` itself before it calls `handleUpgrade`. The
-gateway's player page (`embed().url`) asks for its files at the root of its
-origin, so behind a prefix use the element.
+gateway's player page works behind a prefix too, for an `<iframe>`:
+`/phaethon/embed/desk?` plus the query of `embed().url`.
 
 For a fetch-style server (Hono, Next route handlers, `Bun.serve`),
 `proxyFetch(request, options)` answers the plain HTTP part, and is `null` for

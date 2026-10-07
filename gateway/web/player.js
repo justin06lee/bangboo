@@ -11,7 +11,9 @@
 (() => {
   const q = new URLSearchParams(location.search);
   const desk = document.createElement('phaethon-desk');
-  desk.setAttribute('src', location.origin);
+  // The gateway is wherever this page is, less /embed/desk: its own origin,
+  // or a path an app passes on to it (/phaethon/embed/desk).
+  desk.setAttribute('src', location.origin + location.pathname.replace(/\/embed\/desk\/?$/, ''));
   desk.setAttribute('desk', q.get('desk') || '');
   desk.setAttribute('token', q.get('t') || '');
   if (q.get('controls') !== '0') desk.setAttribute('controls', '');

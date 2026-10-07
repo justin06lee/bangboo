@@ -387,8 +387,12 @@ func TestPlayerPage(t *testing.T) {
 		t.Errorf("headers: %v", res.Header)
 	}
 	body, _ := io.ReadAll(res.Body)
-	if !strings.Contains(string(body), "/embed/phaethon-desk.js") || strings.Contains(string(body), m.Token) {
+	if !strings.Contains(string(body), `src="phaethon-desk.js"`) || strings.Contains(string(body), m.Token) {
 		t.Errorf("the page should load the component and hold no token: %s", body)
+	}
+	// Relative, so the page works behind an app's proxy path as well as here.
+	if strings.Contains(string(body), `"/embed/`) {
+		t.Errorf("the page loads its files from the origin's root, which a proxy path breaks: %s", body)
 	}
 	// With nobody named, only the gateway's own pages may frame it.
 	plain := newEnv(t, envOpts{})
