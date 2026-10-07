@@ -135,7 +135,8 @@ func (l *Listeners) bind(addr string, must bool) error {
 		return err
 	}
 	delete(l.skipped, addr)
-	l.bound[addr] = ln
+	// Kept by the address it really got, so :0 says its port.
+	l.bound[ln.Addr().String()] = ln
 	go func() {
 		err := l.srv.Serve(ln)
 		if err != nil && !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {

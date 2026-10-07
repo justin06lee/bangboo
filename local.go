@@ -140,7 +140,8 @@ func localServe(args []string) error {
 		}
 	}
 	auto := len(fixed) == 0
-	cfg.URLs = func() []string { return serveURLs(*port, fixed, auto) }
+	var ls *gateway.Listeners
+	cfg.URLs = func() []string { return serveURLs(*port, ls.Bound(), auto) }
 	h, err := gateway.NewHost(cfg)
 	if err != nil {
 		return err
@@ -153,7 +154,7 @@ func localServe(args []string) error {
 	defer cancel()
 	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return base }}
-	ls, err := gateway.Listen(srv, fixed, *port, auto, cfg.Logf)
+	ls, err = gateway.Listen(srv, fixed, *port, auto, cfg.Logf)
 	if err != nil {
 		return err
 	}
@@ -161,7 +162,7 @@ func localServe(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	urls := serveURLs(*port, fixed, auto)
+	urls := serveURLs(*port, ls.Bound(), auto)
 	code := h.Connect(urls)
 	if *embedded {
 		ctx = lifeline(ctx)
@@ -196,15 +197,16 @@ func localServe(args []string) error {
 }
 
 // serveURLs is where another machine reaches a served desktop: loopback and
-// the mesh on port, or exactly the addresses given, with an address on every
-// interface named as the mesh and loopback on its port.
-func serveURLs(port int, fixed []string, auto bool) []string {
+// the mesh on port, or exactly the addresses bound (so --addr :0 says the
+// port it got), with an address on every interface named as the mesh and
+// loopback on its port.
+func serveURLs(port int, bound []string, auto bool) []string {
 	if auto {
 		return gateway.URLs(port, nil)
 	}
 	var out []string
 	seen := map[string]bool{}
-	for _, a := range fixed {
+	for _, a := range bound {
 		h, p, err := net.SplitHostPort(a)
 		if err != nil {
 			continue
