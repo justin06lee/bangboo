@@ -1,0 +1,19 @@
+{
+  // What a page imports, checked with no Node types at all: a Buffer or a
+  // process slipping into the client or the element fails here, not in
+  // somebody's bundler.
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "types": [],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "noUncheckedSideEffectImports": true
+  },
+  "files": ["src/client.ts", "src/element.ts", "src/types.ts"]
+}
