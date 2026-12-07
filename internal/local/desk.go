@@ -127,6 +127,22 @@ func (d *Desk) Close(context.Context) error {
 // watching is the point of it, and an agent's Shoot goes through the gate.
 func (d *Desk) Capture(cursor bool) (*image.RGBA, error) { return d.disp.Capture(cursor) }
 
+// streamer is a display that can watch the screen as it changes, faster than
+// a capture per frame (the Mac's, through ScreenCaptureKit).
+type streamer interface {
+	Stream(cursor bool) (*image.RGBA, error)
+}
+
+// Stream is the screen for a live view asking frame after frame: as Capture,
+// but from a stream where the display has one. A frame it returns may be
+// returned again while the screen is unchanged, and must not be changed.
+func (d *Desk) Stream(cursor bool) (*image.RGBA, error) {
+	if s, ok := d.disp.(streamer); ok {
+		return s.Stream(cursor)
+	}
+	return d.disp.Capture(cursor)
+}
+
 // Size is the screen's size in logical pixels.
 func (d *Desk) Size() (int, int, error) { return d.disp.Size() }
 
