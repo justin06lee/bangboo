@@ -162,7 +162,7 @@ func (s *Server) prepLocal(sp streamParams, upgrade bool) (*streamer, error) {
 	// One capture before the upgrade: a desktop that cannot be captured (no
 	// permission, no display) is an answer the page can read, where a stream
 	// that never sends anything is not.
-	first, err := d.Capture(true)
+	first, err := d.Stream(true)
 	if err != nil {
 		return nil, errStatus(503, "the local desk cannot be captured: %v", err)
 	}
@@ -200,7 +200,7 @@ func produceLocal(ctx context.Context, k *sink, ss *streamSession, lp *localPort
 			case <-tick.C:
 			}
 			var err error
-			if img, err = lp.d.Capture(true); err != nil {
+			if img, err = lp.d.Stream(true); err != nil {
 				// The screen is locked or the display is restarting; go on
 				// trying, and say so now and then.
 				if time.Since(lastErr) > 10*time.Second {

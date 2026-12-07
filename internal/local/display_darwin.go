@@ -87,6 +87,9 @@ type macDisplay struct {
 	lay    layout
 	layAt  time.Time
 
+	// live is the screen as a stream, for a view that watches it (Stream).
+	live liveStream
+
 	capMu   sync.Mutex // guards what follows
 	missing map[captureHow]bool
 	good    captureHow
@@ -102,6 +105,7 @@ func newMac(t trust) *macDisplay {
 		downN:    map[Button]int{},
 		missing:  map[captureHow]bool{},
 		forced:   captureHow(os.Getenv(captureEnv)),
+		live:     liveStream{c: systemLive},
 	}
 	d.arrived = d.waitForPointer
 	return d
@@ -191,6 +195,25 @@ func (d *macDisplay) Capture(cursor bool) (*image.RGBA, error) {
 		}
 	}
 	return img, nil
+}
+
+// Stream is Capture for a view that watches the screen: the newest frame of
+// a live stream when there can be one, the pointer drawn in by the system,
+// else Capture. A frame it hands out is not changed after.
+func (d *macDisplay) Stream(cursor bool) (*image.RGBA, error) {
+	if !d.trust.screen() {
+		return nil, errScreenRecording
+	}
+	if d.forced == "" {
+		w, h, err := d.Size()
+		if err != nil {
+			return nil, err
+		}
+		if img := d.live.frame(w, h, cursor); img != nil {
+			return img, nil
+		}
+	}
+	return d.Capture(cursor)
 }
 
 // order is the ways to capture to try: the one that worked last first, and
