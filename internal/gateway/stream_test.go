@@ -2,7 +2,9 @@ package gateway
 
 import (
 	"bytes"
+	"fmt"
 	"image/jpeg"
+	"io"
 	"net/http"
 	"runtime"
 	"strings"
@@ -330,6 +332,61 @@ func TestLocalStreamCaptureError(t *testing.T) {
 	// A plain GET only opens the desk, which is why it can be answered without a capture.
 	if res := e.do("GET", "/v1/desks/local/desktop/stream?t="+tok, "", nil); res.StatusCode != 426 {
 		t.Errorf("diagnostic GET: %d, want 426", res.StatusCode)
+	}
+}
+
+// A screen waiting on the person at it to allow sharing says so as it is,
+// both to the stream and to the plain GET a page makes to learn why its
+// stream was refused.
+func TestLocalStreamAwaitingConsent(t *testing.T) {
+	e := newEnv(t, envOpts{})
+	waiting := fmt.Errorf("Waiting for someone at tenet's screen to allow sharing it%w", errConsentForTest)
+	e.disp.mu.Lock()
+	e.disp.fail, e.disp.waiting = waiting, waiting
+	e.disp.mu.Unlock()
+	tok := e.mint("local/desktop", false, 0).Token
+	if st, _ := e.dialErr("/v1/desks/local/desktop/stream?t="+tok, nil); st != 503 {
+		t.Errorf("stream while waiting: %d, want 503", st)
+	}
+	res := e.do("GET", "/v1/desks/local/desktop/stream?t="+tok, "", nil)
+	body, _ := io.ReadAll(res.Body)
+	if res.StatusCode != 503 || !strings.Contains(string(body), "Waiting for someone at tenet's screen") || strings.Contains(string(body), "cannot be captured") {
+		t.Errorf("diagnostic GET while waiting: %d %s", res.StatusCode, body)
+	}
+	e.disp.mu.Lock()
+	e.disp.fail, e.disp.waiting = nil, nil
+	e.disp.mu.Unlock()
+	if res := e.do("GET", "/v1/desks/local/desktop/stream?t="+tok, "", nil); res.StatusCode != 426 {
+		t.Errorf("diagnostic GET once allowed: %d, want 426", res.StatusCode)
+	}
+}
+
+// errConsentForTest stands for local.ErrAwaitingConsent, wrapped as the
+// Wayland display wraps it.
+var errConsentForTest = consentWrap{}
+
+type consentWrap struct{}
+
+func (consentWrap) Error() string        { return "" }
+func (consentWrap) Is(target error) bool { return target == local.ErrAwaitingConsent }
+
+// A paste on a desktop with no clipboard to reach is typed, unless it is too
+// long to type.
+func TestLocalPasteWithoutClipboard(t *testing.T) {
+	e := newEnv(t, envOpts{})
+	e.disp.mu.Lock()
+	e.disp.noClip = true
+	e.disp.mu.Unlock()
+	v := localStream(e, "")
+	v.send(map[string]any{"t": "takeover"})
+	if _, ok := v.next(3*time.Second, isType("takeover")); !ok {
+		t.Fatal("no takeover")
+	}
+	v.send(map[string]any{"t": "paste", "text": "typed instead"})
+	waitFor(t, "the text typed", func() bool { return e.disp.has("type typed instead") })
+	v.send(map[string]any{"t": "paste", "text": strings.Repeat("x", maxPasteTyped+1)})
+	if m, ok := v.next(3*time.Second, isType("error")); !ok || !strings.Contains(m.json()["error"].(string), "too long to type") {
+		t.Errorf("a long paste with no clipboard: %v", m.json())
 	}
 }
 

@@ -18,19 +18,27 @@ import (
 // x11Socket0 is where the server for display :0 listens.
 const x11Socket0 = "/tmp/.X11-unix/X0"
 
-var errWayland = errors.New("Wayland session: X11 only for now (XWayland via DISPLAY, or an X11 session)")
+// waylandSession is whether the desktop is Wayland's, which is driven through
+// its portal (wayland.go) rather than as X: XWayland's DISPLAY is often set
+// beside it, but a rootless XWayland has no picture of the whole screen and
+// reaches no window but its own. BANGBOO_DISPLAY=x11 or =wayland says which,
+// for a desktop that is both or a test that needs one.
+func waylandSession(getenv func(string) string) bool {
+	switch strings.ToLower(strings.TrimSpace(getenv("BANGBOO_DISPLAY"))) {
+	case "x11":
+		return false
+	case "wayland":
+		return true
+	}
+	return getenv("WAYLAND_DISPLAY") != ""
+}
 
 // x11DisplayName is the display to drive: DISPLAY when it is set. Failing
 // that, :0 is a guess worth making only when a server is plainly listening
-// there; a Wayland session is named as one, because the error a lost X
-// connection would give is no help to someone who is running a perfectly good
-// desktop that simply is not X.
+// there.
 func x11DisplayName(getenv func(string) string, socketExists func(string) bool) (string, error) {
 	if d := strings.TrimSpace(getenv("DISPLAY")); d != "" {
 		return d, nil
-	}
-	if getenv("WAYLAND_DISPLAY") != "" {
-		return "", errWayland
 	}
 	if socketExists(x11Socket0) {
 		return ":0", nil

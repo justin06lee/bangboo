@@ -35,6 +35,16 @@ type fakeDisplay struct {
 	calls []string
 	clip  string
 	fail  error
+	// waiting is a question on the person's screen (Wayland's portal);
+	// noClip is a desktop whose clipboard can't be reached.
+	waiting error
+	noClip  bool
+}
+
+func (f *fakeDisplay) Waiting() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.waiting
 }
 
 func newFakeDisplay(w, h int) *fakeDisplay { return &fakeDisplay{w: w, h: h} }
@@ -115,6 +125,10 @@ func (f *fakeDisplay) Clipboard() (string, error) {
 }
 func (f *fakeDisplay) SetClipboard(text string) error {
 	f.mu.Lock()
+	if f.noClip {
+		f.mu.Unlock()
+		return fmt.Errorf("%w: install wl-clipboard", local.ErrNoClipboard)
+	}
 	f.clip = text
 	f.mu.Unlock()
 	f.record("clipboard %d", len(text))

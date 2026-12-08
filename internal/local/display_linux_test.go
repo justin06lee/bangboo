@@ -994,17 +994,13 @@ func TestLiveNewDisplayReadsTheEnvironment(t *testing.T) {
 	}
 	disp := os.Getenv("DISPLAY")
 
-	t.Setenv("DISPLAY", "")
+	// XWayland, when told to: Wayland, and a DISPLAY that answers, driven as X.
 	t.Setenv("WAYLAND_DISPLAY", "wayland-0")
-	if _, err := newDisplay(); err == nil || !strings.Contains(err.Error(), "Wayland session: X11 only for now") {
-		t.Errorf("a Wayland session with no DISPLAY gave %v", err)
-	}
-
-	// XWayland: Wayland, and a DISPLAY that answers, is driven as X.
-	t.Setenv("DISPLAY", disp)
+	t.Setenv("BANGBOO_DISPLAY", "x11")
 	if _, err := newDisplay(); err != nil {
 		t.Errorf("DISPLAY=%s next to a Wayland session: %v", disp, err)
 	}
+	t.Setenv("BANGBOO_DISPLAY", "")
 
 	// A display nobody is on says so, and which one.
 	t.Setenv("WAYLAND_DISPLAY", "")
