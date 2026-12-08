@@ -6,14 +6,16 @@ import (
 	"testing"
 )
 
-func TestX11DisplayName(t *testing.T) {
-	env := func(kv ...string) func(string) string {
-		m := map[string]string{}
-		for i := 0; i < len(kv); i += 2 {
-			m[kv[i]] = kv[i+1]
-		}
-		return func(k string) string { return m[k] }
+// env is an environment of the names and values given, for getenv.
+func env(kv ...string) func(string) string {
+	m := map[string]string{}
+	for i := 0; i < len(kv); i += 2 {
+		m[kv[i]] = kv[i+1]
 	}
+	return func(k string) string { return m[k] }
+}
+
+func TestX11DisplayName(t *testing.T) {
 	socket := func(exists bool) func(string) bool {
 		return func(p string) bool { return exists && p == x11Socket0 }
 	}
@@ -28,7 +30,6 @@ func TestX11DisplayName(t *testing.T) {
 		{"DISPLAY wins", env("DISPLAY", ":1"), true, ":1", ""},
 		{"DISPLAY over a Wayland session, which is XWayland", env("DISPLAY", ":0", "WAYLAND_DISPLAY", "wayland-0"), false, ":0", ""},
 		{"DISPLAY is trimmed", env("DISPLAY", " :2 "), false, ":2", ""},
-		{"Wayland with no DISPLAY", env("WAYLAND_DISPLAY", "wayland-0"), true, "", "Wayland session: X11 only for now"},
 		{"no DISPLAY but a server on :0", env(), true, ":0", ""},
 		{"nothing at all", env(), false, "", "no X display"},
 		{"an empty DISPLAY is none", env("DISPLAY", ""), false, "", "no X display"},
@@ -49,10 +50,23 @@ func TestX11DisplayName(t *testing.T) {
 	}
 }
 
-func TestWaylandErrorSaysWhatToDo(t *testing.T) {
-	want := "Wayland session: X11 only for now (XWayland via DISPLAY, or an X11 session)"
-	if errWayland.Error() != want {
-		t.Fatalf("got %q", errWayland)
+func TestWaylandSession(t *testing.T) {
+	tests := []struct {
+		name string
+		env  func(string) string
+		want bool
+	}{
+		{"an X11 session", env("DISPLAY", ":0"), false},
+		{"Wayland, even with XWayland's DISPLAY beside it", env("DISPLAY", ":0", "WAYLAND_DISPLAY", "wayland-0"), true},
+		{"Wayland alone", env("WAYLAND_DISPLAY", "wayland-1"), true},
+		{"told x11", env("WAYLAND_DISPLAY", "wayland-0", "DISPLAY", ":0", "BANGBOO_DISPLAY", "X11"), false},
+		{"told wayland", env("DISPLAY", ":0", "BANGBOO_DISPLAY", "wayland"), true},
+		{"nothing at all", env(), false},
+	}
+	for _, tc := range tests {
+		if got := waylandSession(tc.env); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
 

@@ -28,10 +28,15 @@ func init() {
 	xgb.Logger = log.New(io.Discard, "", 0)
 }
 
-// newDisplay is the X11 display bangboo is running under. It connects now,
-// not at the first call, so that a machine with nothing to drive fails when
-// the desk is opened, with the reason, and not on the first click.
+// newDisplay is the display bangboo is running under: a Wayland desktop's
+// portal (wayland.go), or X11's. Either is checked now, not at the first
+// call, so that a machine with nothing to drive fails when the desk is
+// opened, with the reason, and not on the first click — though on Wayland
+// only so far as can be done without asking the person at the screen.
 func newDisplay() (Display, error) {
+	if waylandSession(os.Getenv) {
+		return sharedWayland()
+	}
 	name, err := x11DisplayName(os.Getenv, func(p string) bool { _, err := os.Lstat(p); return err == nil })
 	if err != nil {
 		return nil, err
@@ -41,6 +46,28 @@ func newDisplay() (Display, error) {
 		return nil, err
 	}
 	return d, nil
+}
+
+// The Wayland display is one per process, however many desks are opened on
+// it: the portal session, the question on the person's screen and the picture
+// belong to the process, and a desk per stream or tool call must not each ask
+// again. It is made once the portal has been found; until then each open
+// looks again.
+var (
+	waylandMu     sync.Mutex
+	waylandShared *wayland
+)
+
+func sharedWayland() (Display, error) {
+	waylandMu.Lock()
+	defer waylandMu.Unlock()
+	if waylandShared == nil {
+		if err := dbusReady(); err != nil {
+			return nil, err
+		}
+		waylandShared = newWayland(dbusPortal{}, startGst, wlClipboard(), dbusReady)
+	}
+	return waylandShared, nil
 }
 
 // x11 is the X11 Display. The screen and the pointer are driven over one

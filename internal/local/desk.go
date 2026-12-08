@@ -143,6 +143,37 @@ func (d *Desk) Stream(cursor bool) (*image.RGBA, error) {
 	return d.disp.Capture(cursor)
 }
 
+// Ready is whether the screen can be seen and driven, for a check before
+// anyone asks to: a picture taken and the pointer found, or, on a display
+// that asks the person at the screen before sharing it (Wayland's portal),
+// everything short of asking. The size is 0x0 when it isn't known yet.
+func (d *Desk) Ready() (w, h int, err error) {
+	if r, ok := d.disp.(readier); ok {
+		return 0, 0, r.Ready()
+	}
+	if w, h, err = d.disp.Size(); err != nil {
+		return 0, 0, err
+	}
+	if _, err = d.disp.Capture(false); err != nil {
+		return 0, 0, err
+	}
+	if _, _, err = d.disp.Pointer(); err != nil {
+		return 0, 0, err
+	}
+	return w, h, nil
+}
+
+// Waiting is why the screen can't be shown yet on a display that asks the
+// person at it first: the question still on their screen, or their no. It
+// asks nothing itself, so it is what a page wondering why its stream was
+// refused can be told. Nil on any other display, or when nothing waits.
+func (d *Desk) Waiting() error {
+	if w, ok := d.disp.(waiter); ok {
+		return w.Waiting()
+	}
+	return nil
+}
+
 // Size is the screen's size in logical pixels.
 func (d *Desk) Size() (int, int, error) { return d.disp.Size() }
 

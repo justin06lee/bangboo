@@ -136,8 +136,21 @@ main display is driven.
   Recording and Accessibility, granted to the app that runs bangboo (your
   terminal, or the agent harness), which then has to be quit and reopened. When
   one is missing bangboo says which and for what.
-- **Linux** needs an X11 session (`DISPLAY`), and `xdotool` for typing and
-  `xclip` for the clipboard. Wayland sessions are not driven yet.
+- **Linux** on X11 (`DISPLAY`) needs `xdotool` for typing and `xclip` for
+  the clipboard.
+- **Linux** on Wayland (`WAYLAND_DISPLAY`: KDE, GNOME, wlroots) goes through
+  the desktop's portal, `xdg-desktop-portal`: a RemoteDesktop session with a
+  ScreenCast in it, so the person at the screen is asked once, in the
+  desktop's own dialog, whether to share it and let it be controlled. The
+  answer is remembered (the portal's restore token, kept in bangboo's folder)
+  until they revoke it. While the question is up, the desk answers that it is
+  waiting for it, and a viewer says so. The picture is read from the portal's
+  PipeWire stream with GStreamer, which needs its PipeWire plugin
+  (`gst-plugin-pipewire` on Arch, `gstreamer1.0-pipewire` on Debian and
+  Ubuntu, `pipewire-gstreamer` on Fedora). The clipboard needs `wl-clipboard`;
+  without it, a pasted text is typed. Wayland lists no windows to other
+  programs, so `windows` has none. `BANGBOO_DISPLAY=x11` drives XWayland as X
+  instead.
 
 To put your desktop in another app, embed `local/desktop`: see
 [Embedding](#embedding).

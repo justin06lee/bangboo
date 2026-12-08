@@ -3,6 +3,7 @@ package gateway
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"image/jpeg"
@@ -122,6 +123,15 @@ func (l *localPort) apply(ctx context.Context, in api.StreamInput, notify func(s
 			return nil
 		}
 		if err := l.d.SetClipboard(ctx, in.Text); err != nil {
+			if errors.Is(err, local.ErrNoClipboard) {
+				// a desktop whose clipboard can't be reached (Wayland with
+				// no wl-clipboard) has the text typed instead, when typing
+				// it would take no longer than anyone would wait
+				if len(in.Text) > maxPasteTyped {
+					return fmt.Errorf("that is too long to type, and %v", err)
+				}
+				return l.typeText(ctx, in.Text)
+			}
 			return err
 		}
 		if len(in.Text) > maxPasteTyped {
@@ -157,12 +167,22 @@ func (s *Server) prepLocal(sp streamParams, upgrade bool) (*streamer, error) {
 		return nil, errStatus(503, "the local desk is not available: %v", err)
 	}
 	if !upgrade {
+		// a page asking why its stream was refused: the question on the
+		// screen, when that's why
+		if err := d.Waiting(); err != nil {
+			return nil, errStatus(503, "%v", err)
+		}
 		return &streamer{}, nil
 	}
 	// One capture before the upgrade: a desktop that cannot be captured (no
 	// permission, no display) is an answer the page can read, where a stream
 	// that never sends anything is not.
 	first, err := d.Stream(true)
+	if errors.Is(err, local.ErrAwaitingConsent) {
+		// said as it is: the page shows it, and asks again until the person
+		// at the screen has answered
+		return nil, errStatus(503, "%v", err)
+	}
 	if err != nil {
 		return nil, errStatus(503, "the local desk cannot be captured: %v", err)
 	}
