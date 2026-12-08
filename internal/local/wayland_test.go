@@ -423,10 +423,28 @@ func TestRunFrames(t *testing.T) {
 			if img.Pix[0] != '7' || img.Bounds().Dx() != 2 {
 				t.Errorf("newest frame is %v", img.Pix)
 			}
+			if img.Pix[3] != 0xff || img.Pix[15] != 0xff {
+				t.Errorf("a frame isn't opaque: %v", img.Pix)
+			}
 			break
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("got to frame %d", seq)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	g.stop()
+	deadline = time.Now().Add(3 * time.Second)
+	for {
+		if _, _, err := g.newest(); err != nil {
+			if !errors.Is(err, errFramesStopped) {
+				t.Errorf("a stopped pipeline said %v", err)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("a stopped pipeline never said so")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

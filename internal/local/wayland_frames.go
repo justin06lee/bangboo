@@ -81,10 +81,11 @@ type gstFrames struct {
 	said   *tail
 	exited chan struct{}
 
-	mu  sync.Mutex
-	img *image.RGBA
-	seq uint64
-	err error
+	mu      sync.Mutex
+	img     *image.RGBA
+	seq     uint64
+	err     error
+	stopped bool
 }
 
 // startGst starts reading a session's stream.
@@ -139,9 +140,18 @@ func (g *gstFrames) read(w, h int) {
 			case <-time.After(time.Second):
 			}
 			g.mu.Lock()
-			g.err = g.why(err)
+			if g.stopped {
+				g.err = errFramesStopped
+			} else {
+				g.err = g.why(err)
+			}
 			g.mu.Unlock()
 			return
+		}
+		// opaque: a desktop with nothing behind its windows sends them
+		// transparent, which a JPEG would draw black
+		for i := 3; i < size; i += 4 {
+			buf[i] = 0xff
 		}
 		img := &image.RGBA{Pix: buf, Stride: w * 4, Rect: image.Rect(0, 0, w, h)}
 		g.mu.Lock()
@@ -174,7 +184,14 @@ func (g *gstFrames) newest() (*image.RGBA, uint64, error) {
 	return g.img, g.seq, nil
 }
 
+// errFramesStopped is a pipeline stopped on purpose, by idling or by
+// another caller giving up on its first frame.
+var errFramesStopped = errors.New("the screen's stream was stopped; try again")
+
 func (g *gstFrames) stop() {
+	g.mu.Lock()
+	g.stopped = true
+	g.mu.Unlock()
 	if g.cmd.Process != nil {
 		_ = g.cmd.Process.Kill()
 	}
