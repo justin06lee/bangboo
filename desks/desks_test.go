@@ -19,20 +19,36 @@ import (
 	"github.com/justin06lee/hollow/client"
 )
 
+// thisMachine is the name a hollow on this machine gives itself. The test
+// hosts use it: a code naming another machine has its loopback addresses
+// dropped, and loopback is where test servers listen.
+func thisMachine(t *testing.T) string {
+	t.Helper()
+	name, err := os.Hostname()
+	if err != nil {
+		t.Skip("no hostname:", err)
+	}
+	if i := strings.IndexByte(name, '.'); i > 0 {
+		name = name[:i]
+	}
+	return name
+}
+
 // hollow is a host that answers enough to be listed: who it is, how it is,
-// and one desk.
+// and one desk. The tests file it under another name, "box".
 func hollow(t *testing.T) *httptest.Server {
 	t.Helper()
+	self := thisMachine(t)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/hello", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(api.Hello{Hollow: "9.9.9", Name: "box"})
+		json.NewEncoder(w).Encode(api.Hello{Hollow: "9.9.9", Name: self})
 	})
 	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer sesame" {
 			http.Error(w, "no", http.StatusUnauthorized)
 			return
 		}
-		json.NewEncoder(w).Encode(api.Status{Version: "9.9.9", Name: "box", Ready: true, CPUs: 8, MemMB: 16384, FreeMB: 8192, Desks: 1})
+		json.NewEncoder(w).Encode(api.Status{Version: "9.9.9", Name: self, Ready: true, CPUs: 8, MemMB: 16384, FreeMB: 8192, Desks: 1})
 	})
 	mux.HandleFunc("GET /v1/desks", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode([]api.Desk{{ID: "d1", Name: "research", OS: "linux", State: api.DeskReady, Width: 1280, Height: 800, MemMB: 768}})
@@ -42,18 +58,11 @@ func hollow(t *testing.T) *httptest.Server {
 	return srv
 }
 
-// code is a connect code for a test host. It names this machine, as a hollow
-// on it would, so that its loopback address is kept.
-func code(t *testing.T, url string) string {
+// code is a connect code for a test host, as the hollow itself would print
+// it: under its own name, with every address it answers at.
+func code(t *testing.T, urls ...string) string {
 	t.Helper()
-	name, err := os.Hostname()
-	if err != nil {
-		t.Skip("no hostname:", err)
-	}
-	if i := strings.IndexByte(name, '.'); i > 0 {
-		name = name[:i]
-	}
-	return client.Connect{URLs: []string{url}, Token: "sesame", Name: name}.Encode()
+	return client.Connect{URLs: urls, Token: "sesame", Name: thisMachine(t)}.Encode()
 }
 
 // elsewhere points everything the bangboo command would read at a directory
@@ -130,7 +139,8 @@ func TestHostsLiveInTheDirectoryGiven(t *testing.T) {
 		t.Errorf("Dir() = %q, want %q", again.Dir(), dir)
 	}
 
-	// Its code is one Add would take, with everything needed to reach it.
+	// Its code is one Add would take, with everything needed to reach it:
+	// the hollow's own name, not the one it was filed under here.
 	c, err := hosts.Code("box")
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +149,7 @@ func TestHostsLiveInTheDirectoryGiven(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if parsed.Name != "box" || parsed.Token != "sesame" || len(parsed.Addresses()) != 1 || parsed.Addresses()[0] != srv.URL {
+	if parsed.Name != h.Hostname || parsed.Name == "box" || parsed.Token != "sesame" || len(parsed.Addresses()) != 1 || parsed.Addresses()[0] != srv.URL {
 		t.Errorf("code round trip: %+v", parsed)
 	}
 	if _, err := hosts.Code("nobody"); err == nil {
@@ -274,6 +284,42 @@ func TestSessionReachesItsHosts(t *testing.T) {
 		t.Errorf("the directory holds %v, want hosts.json alone", entries)
 	}
 	empty(t, other)
+}
+
+// A host filed under a name of the caller's own, with more than one address,
+// is the same host: the tools reach it at the first address that answers.
+func TestRenamedHostWithTwoAddressesAnswersTheTools(t *testing.T) {
+	a, b := hollow(t), hollow(t)
+	hosts, err := desks.OpenHosts(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := hosts.Add(code(t, a.URL, b.URL), "box")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.Name != "box" || h.Hostname != thisMachine(t) || len(h.URLs) != 2 {
+		t.Fatalf("added %+v", h)
+	}
+	s := desks.NewSession(hosts)
+	ctx := context.Background()
+	res := s.Call(ctx, "hosts", nil)
+	if out := text(res); res.IsError || strings.Contains(out, "unreachable") || !strings.Contains(out, "box — hollow 9.9.9 at "+a.URL) {
+		t.Errorf("hosts: error=%v %q", res.IsError, out)
+	}
+	if out := text(s.Call(ctx, "desk_list", nil)); !strings.Contains(out, `box/d1 "research"`) {
+		t.Errorf("desk_list: %q", out)
+	}
+
+	// With the first address gone, the second is the host.
+	a.Close()
+	if at, err := hosts.Reach(ctx, "box"); err != nil || at != b.URL {
+		t.Errorf("Reach with the first address gone = %q, %v; want %s", at, err, b.URL)
+	}
+	b.Close()
+	if at, err := hosts.Reach(ctx, "box"); err == nil {
+		t.Errorf("Reach with nothing answering = %q", at)
+	}
 }
 
 func TestDesktopIsSharedInTheDirectoryGiven(t *testing.T) {

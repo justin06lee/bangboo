@@ -54,7 +54,9 @@ it holds tokens. `BANGBOO_HOME` moves it.
 
 A host is kept with every address it answers at. bangboo uses the first one
 that answers as that host, so the same host works from the house over makima
-and from a café over Tailscale.
+and from a café over Tailscale. `--name` files a host under a name of your
+own; it is still known by the name the hollow gives itself, and its code
+(`bangboo host code`) carries that one.
 
 ## Store your logins
 
@@ -433,8 +435,8 @@ text, so there is no Go error to check.
 |---|---|
 | `OpenHosts(dir)` | the registry in `dir/hosts.json`; a missing file is an empty one |
 | `Hosts.Add(code, name)`, `Remove(name)`, `List()`, `Get(name)` | the hosts in it |
-| `Hosts.Code(name)` | a host's connect code back, to carry it somewhere else |
-| `Hosts.Reach(ctx, name)` | which of a host's addresses answers |
+| `Hosts.Code(name)` | a host's connect code back, under the hollow's own name, to carry it somewhere else |
+| `Hosts.Reach(ctx, name)` | asks a host, and says which of its addresses answered |
 | `Hosts.Scan(ctx, port)` | hollows answering on your makima and Tailscale networks |
 | `Hosts.ShareDesktop(share)`, `UnshareDesktop()`, `DesktopShare()` | what `bangboo local share` does, for the machine your program is on |
 | `NewSession(hosts)` | an agent's session, its current desk in memory |
