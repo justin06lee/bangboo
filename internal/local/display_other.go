@@ -7,6 +7,6 @@ import (
 	"runtime"
 )
 
-func newDisplay() (Display, error) {
+func newDisplay(State) (Display, error) {
 	return nil, fmt.Errorf("bangboo cannot drive the desktop on %s yet: macOS and Linux (X11) only", runtime.GOOS)
 }

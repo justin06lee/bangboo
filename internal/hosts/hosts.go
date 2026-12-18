@@ -57,9 +57,15 @@ type file struct {
 	Hosts []Host `json:"hosts"`
 }
 
-// Load reads the registry. A missing file is an empty registry.
-func Load() (*Registry, error) {
-	r := &Registry{path: filepath.Join(Dir(), "hosts.json"), clients: map[string]*client.Client{}}
+// Load reads bangboo's own registry, the one in Dir.
+func Load() (*Registry, error) { return Open(Dir()) }
+
+// Open reads the registry kept in dir, as dir/hosts.json. A missing file is
+// an empty registry, and nothing is written until a host is added. It looks
+// nowhere else, so a program with bangboo compiled into it keeps its hosts
+// in a directory of its own.
+func Open(dir string) (*Registry, error) {
+	r := &Registry{path: filepath.Join(dir, "hosts.json"), clients: map[string]*client.Client{}}
 	data, err := os.ReadFile(r.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return r, nil
@@ -74,6 +80,9 @@ func Load() (*Registry, error) {
 	r.hosts = f.Hosts
 	return r, nil
 }
+
+// Dir is the directory the registry is kept in.
+func (r *Registry) Dir() string { return filepath.Dir(r.path) }
 
 func (r *Registry) save() error {
 	if err := os.MkdirAll(filepath.Dir(r.path), 0o700); err != nil {
@@ -109,6 +118,17 @@ func (r *Registry) Get(name string) (Host, bool) {
 		}
 	}
 	return Host{}, false
+}
+
+// Code is a connect code for a host, the kind Add takes: every address the
+// registry has for it and its token, under the name it has here. It is the
+// way to carry a host to another machine or another registry.
+func (r *Registry) Code(name string) (string, error) {
+	h, ok := r.Get(name)
+	if !ok {
+		return "", fmt.Errorf("no host called %q", name)
+	}
+	return client.Connect{URLs: h.URLs, Token: h.Token, Name: h.Name}.Encode(), nil
 }
 
 // Client is a client for a host, made once and kept, so the address it

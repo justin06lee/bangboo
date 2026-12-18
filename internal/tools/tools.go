@@ -70,6 +70,10 @@ type Session struct {
 	reg     *hosts.Registry
 	persist string // where the current desk is remembered between CLI calls; "" for memory only
 
+	// home is where the user's own desktop's standing is kept — what is
+	// shared, who has it: the directory the registry is in.
+	home local.State
+
 	// openLocal makes the user's own desktop as an agent has it; nil means
 	// the real one. Tests put a fake screen here.
 	openLocal func() (desk.Desk, error)
@@ -81,10 +85,19 @@ type Session struct {
 
 type screen struct{ w, h int }
 
-// NewSession makes a session. persist, when set, is a file that holds the
-// current desk, so that one bangboo call can pick up where the last left off.
+// Embedded makes a session for a program with bangboo compiled into it: the
+// current desk is kept in memory and starts empty, nothing is read from the
+// environment, and the only directory it knows is the registry's.
+func Embedded(reg *hosts.Registry) *Session {
+	return &Session{reg: reg, home: local.In(reg.Dir()), screens: map[string]screen{}}
+}
+
+// NewSession makes the bangboo command's session. persist, when set, is a
+// file that holds the current desk, so that one bangboo call can pick up
+// where the last left off; BANGBOO_DESK overrides it.
 func NewSession(reg *hosts.Registry, persist string) *Session {
-	s := &Session{reg: reg, persist: persist, screens: map[string]screen{}}
+	s := Embedded(reg)
+	s.persist = persist
 	if v := os.Getenv("BANGBOO_DESK"); v != "" {
 		s.current = v
 	} else if persist != "" {
@@ -105,14 +118,19 @@ func (s *Session) setCurrent(handle string) {
 	}
 }
 
+// Current is the handle (host/id) of the current desk, or "" when there is
+// none.
+func (s *Session) Current() string { return s.getCurrent() }
+
 func (s *Session) getCurrent() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.current
 }
 
-// Tools is every tool, in the order they are best read.
-func (s *Session) Tools() []Tool { return all }
+// Tools is every tool, in the order they are best read. The list is the
+// caller's own; the schemas in it are shared and are not to be changed.
+func (s *Session) Tools() []Tool { return append([]Tool(nil), all...) }
 
 // Call runs a tool. Errors come back as a result marked as one, with words
 // an agent can act on, rather than as a failure of the call itself.
@@ -174,7 +192,7 @@ func hollowTarget(c *client.Client, host, id string) target {
 func (s *Session) localTarget() (target, error) {
 	open := s.openLocal
 	if open == nil {
-		open = func() (desk.Desk, error) { return local.Open(local.Agent) }
+		open = func() (desk.Desk, error) { return s.home.Open(local.Agent) }
 	}
 	d, err := open()
 	if err != nil {

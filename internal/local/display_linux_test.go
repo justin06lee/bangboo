@@ -36,7 +36,7 @@ func liveDisplay(t *testing.T) *x11 {
 	if os.Getenv("BANGBOO_LIVE") != "1" {
 		t.Skip("set BANGBOO_LIVE=1 to drive a real X display (see the top of display_linux_test.go)")
 	}
-	disp, err := newDisplay()
+	disp, err := newDisplay(State{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -997,7 +997,7 @@ func TestLiveNewDisplayReadsTheEnvironment(t *testing.T) {
 	// XWayland, when told to: Wayland, and a DISPLAY that answers, driven as X.
 	t.Setenv("WAYLAND_DISPLAY", "wayland-0")
 	t.Setenv("BANGBOO_DISPLAY", "x11")
-	if _, err := newDisplay(); err != nil {
+	if _, err := newDisplay(State{}); err != nil {
 		t.Errorf("DISPLAY=%s next to a Wayland session: %v", disp, err)
 	}
 	t.Setenv("BANGBOO_DISPLAY", "")
@@ -1005,7 +1005,7 @@ func TestLiveNewDisplayReadsTheEnvironment(t *testing.T) {
 	// A display nobody is on says so, and which one.
 	t.Setenv("WAYLAND_DISPLAY", "")
 	t.Setenv("DISPLAY", ":97")
-	if _, err := newDisplay(); err == nil || !strings.Contains(err.Error(), ":97") || !strings.Contains(err.Error(), "X server") {
+	if _, err := newDisplay(State{}); err == nil || !strings.Contains(err.Error(), ":97") || !strings.Contains(err.Error(), "X server") {
 		t.Errorf("an unreachable display gave %v", err)
 	}
 
@@ -1014,7 +1014,7 @@ func TestLiveNewDisplayReadsTheEnvironment(t *testing.T) {
 	if _, err := os.Lstat(x11Socket0); err != nil {
 		t.Skip("no X server on :0 to fall back to")
 	}
-	d, err := newDisplay()
+	d, err := newDisplay(State{})
 	if err != nil {
 		t.Fatalf("no DISPLAY with a server on :0: %v", err)
 	}

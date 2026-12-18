@@ -5,7 +5,7 @@
 # bangboo
 
 **Computers for agents.**<br>
-*The bridge between an AI agent and the desks hollow runs. It is an MCP server any harness can start, and the same tools on the command line.*
+*The bridge between an AI agent and the desks hollow runs. It is an MCP server any harness can start, the same tools on the command line, and a Go package that compiles them into a program of your own.*
 
 </div>
 
@@ -400,9 +400,71 @@ your own TLS in front of it before it goes further. A token for `local/desktop`
 lets its page use your own desktop as you, so make those `view_only` unless you
 mean it.
 
+## As a Go library
+
+A Go program that runs an agent does not have to start bangboo beside it. The
+`desks` package is the same hosts and the same tools, compiled in:
+
+```sh
+go get github.com/justin06lee/bangboo@latest
+```
+
+```go
+import "github.com/justin06lee/bangboo/desks"
+
+hosts, err := desks.OpenHosts(dir)            // dir/hosts.json, yours to choose
+_, err = hosts.Add(code, "")                  // a code from `hollow connect`
+
+s := desks.NewSession(hosts)                  // one per agent or conversation
+for _, t := range s.Tools() {                 // name, description, JSON schema
+	// hand t.Name, t.Description and t.InputSchema to your model
+}
+res := s.Call(ctx, "desk_new", json.RawMessage(`{"name":"research"}`))
+for _, c := range res.Content {               // c.Type is "text" or "image"
+}
+```
+
+`desks.Instructions` is what to tell the model about the tools as a whole; the
+MCP server sends the same words. A `Result` is what MCP's `tools/call` returns:
+text and base64 images, with `IsError` set on a failure and the reason in the
+text, so there is no Go error to check.
+
+| | |
+|---|---|
+| `OpenHosts(dir)` | the registry in `dir/hosts.json`; a missing file is an empty one |
+| `Hosts.Add(code, name)`, `Remove(name)`, `List()`, `Get(name)` | the hosts in it |
+| `Hosts.Code(name)` | a host's connect code back, to carry it somewhere else |
+| `Hosts.Reach(ctx, name)` | which of a host's addresses answers |
+| `Hosts.Scan(ctx, port)` | hollows answering on your makima and Tailscale networks |
+| `Hosts.ShareDesktop(share)`, `UnshareDesktop()`, `DesktopShare()` | what `bangboo local share` does, for the machine your program is on |
+| `NewSession(hosts)` | an agent's session, its current desk in memory |
+| `Session.Tools()`, `Call(ctx, name, args)`, `Current()` | the tools, a call, the current desk's handle |
+
+It stays out of the way of the program it is in:
+
+- **Only the directory you give it.** It does not read `~/.config/bangboo`,
+  `BANGBOO_HOME` or `BANGBOO_DESK`, so it shares nothing with an installed
+  bangboo unless you point it at the same directory. The one exception is a
+  file an agent downloads, or a recording it saves, without saying where:
+  those land in a `bangboo` folder under the system's temporary directory, and
+  the answer says the path.
+- **Quiet.** It prints nothing, logs nothing and never exits the process.
+- **No cgo needed.** It builds with `CGO_ENABLED=0` for macOS, Linux and
+  Windows, and desks on hollow hosts work the same in all of them. Your own
+  desktop as a desk (`host=local`) needs a backend for the machine: Linux has
+  one without cgo, macOS needs `CGO_ENABLED=1`, and Windows has none yet. Where
+  there is none, those calls answer with an error that says so.
+- **No gateway.** Importing it brings in the hollow client and the desktop
+  backends, not the gateway, its WebSocket library or its web assets.
+
+The tools' answers are written for bangboo's own users, so some name its
+commands (`bangboo host add`, `bangboo local share`, `phaethon sync`). A
+program that offers those another way should tell its model so.
+
 ## Layout
 
 ```
+desks/              the Go package: bangboo compiled into your own program
 main.go             the CLI: mcp, tools, call, host, status, view, secret, gateway, local
 local.go            bangboo local, and bangboo view local
 internal/tools      the tools: desks, the computer, the browser, shell, files, windows, recording, secrets, the live view

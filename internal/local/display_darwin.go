@@ -134,7 +134,7 @@ func systemLayout() layout {
 // nothing about permissions yet: an agent that has the desk without Screen
 // Recording can still list windows, and each thing that needs a permission
 // says so, with what to grant, when it is tried.
-func newDisplay() (Display, error) {
+func newDisplay(State) (Display, error) {
 	d := newMac(systemTrust)
 	if _, _, err := d.Size(); err != nil {
 		return nil, err

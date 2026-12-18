@@ -125,7 +125,7 @@ func TestAgentNeedsAShare(t *testing.T) {
 	}
 
 	// An expired share is no share.
-	if err := os.WriteFile(sharePath(), []byte(`{"until":"2000-01-01T00:00:00Z"}`), 0o600); err != nil {
+	if err := os.WriteFile(State{}.sharePath(), []byte(`{"until":"2000-01-01T00:00:00Z"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.Info(ctx); !errors.Is(err, ErrNotShared) {
@@ -193,7 +193,7 @@ func TestAPersonUsingTheDeskPausesAgents(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := time.Now().Add(-2 * personWindow)
-	if err := os.Chtimes(personPath(), old, old); err != nil {
+	if err := os.Chtimes(State{}.personPath(), old, old); err != nil {
 		t.Fatal(err)
 	}
 	if PersonHasIt() {

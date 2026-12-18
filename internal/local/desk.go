@@ -37,23 +37,30 @@ const (
 type Desk struct {
 	disp    Display
 	role    Role
+	state   State
 	created time.Time
 }
 
 // Open is the local desk for a role. It fails where bangboo has no way to
 // drive the desktop, and says why.
-func Open(role Role) (*Desk, error) {
-	disp, err := newDisplay()
-	if err != nil {
-		return nil, err
-	}
-	return With(disp, role), nil
-}
+func Open(role Role) (*Desk, error) { return State{}.Open(role) }
 
 // With is a local desk over a display of your own, which is how tests drive
 // it without a screen.
-func With(disp Display, role Role) *Desk {
-	return &Desk{disp: disp, role: role, created: time.Now()}
+func With(disp Display, role Role) *Desk { return State{}.With(disp, role) }
+
+// Open is Open for a desk whose standing is kept in this State.
+func (st State) Open(role Role) (*Desk, error) {
+	disp, err := newDisplay(st)
+	if err != nil {
+		return nil, err
+	}
+	return st.With(disp, role), nil
+}
+
+// With is With for a desk whose standing is kept in this State.
+func (st State) With(disp Display, role Role) *Desk {
+	return &Desk{disp: disp, role: role, state: st, created: time.Now()}
 }
 
 func (d *Desk) Handle() string { return Host + "/" + ID }
@@ -73,7 +80,7 @@ func (d *Desk) gate(p perm, mutating bool) error {
 	if d.role == Person {
 		return nil
 	}
-	sh, ok := LoadShare()
+	sh, ok := d.state.LoadShare()
 	if !ok {
 		return ErrNotShared
 	}
@@ -87,7 +94,7 @@ func (d *Desk) gate(p perm, mutating bool) error {
 			return errors.New("the user shared their desktop's screen but not its files: `bangboo local share --files` allows file tools")
 		}
 	}
-	if mutating && PersonHasIt() {
+	if mutating && d.state.PersonHasIt() {
 		return errPaused
 	}
 	return nil
@@ -105,7 +112,7 @@ func (d *Desk) Info(context.Context) (api.Desk, error) {
 		ID: ID, Name: ID, OS: runtime.GOOS, State: api.DeskReady,
 		Width: w, Height: h, CPUs: runtime.NumCPU(),
 		Created: d.created, LastUsed: time.Now(),
-		Paused: PersonHasIt(),
+		Paused: d.state.PersonHasIt(),
 	}, nil
 }
 
@@ -116,7 +123,7 @@ func (d *Desk) Wait(ctx context.Context) (api.Desk, error) { return d.Info(ctx) 
 // desktop does not go anywhere.
 func (d *Desk) Close(context.Context) error {
 	if d.role == Agent {
-		return Unshare()
+		return d.state.Unshare()
 	}
 	return nil
 }
