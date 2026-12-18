@@ -32,7 +32,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/justin06lee/bangboo/internal/hosts"
 	"github.com/justin06lee/hollow/api"
 )
 
@@ -131,6 +130,10 @@ type wayland struct {
 	pointerAt bool
 }
 
+// waylandTokenName is the file the portal's restore token is kept in, so the
+// person at the screen is asked once and not at every start.
+const waylandTokenName = "wayland-restore-token"
+
 func newWayland(p portal, frames startFrames, clip clipboard, ready func() error) *wayland {
 	host, _ := os.Hostname()
 	if i := strings.IndexByte(host, '.'); i > 0 {
@@ -138,7 +141,7 @@ func newWayland(p portal, frames startFrames, clip clipboard, ready func() error
 	}
 	return &wayland{
 		p: p, frames: frames, clip: clip, ready: ready, host: host,
-		tokenFile: filepath.Join(hosts.Dir(), "wayland-restore-token"),
+		tokenFile: State{}.path(waylandTokenName),
 	}
 }
 

@@ -24,7 +24,7 @@ endif
 PREFIX ?= $(shell if [ -w /usr/local/bin ]; then echo /usr/local; else echo $(HOME)/.local; fi)
 BINDIR := $(PREFIX)/bin
 
-.PHONY: all build install uninstall update workspace test vet fmt check clean check-path
+.PHONY: all build install uninstall update workspace test vet fmt cross check clean check-path
 
 all: build install check-path
 	@echo
@@ -60,7 +60,14 @@ check-path:
 	@case ":$$PATH:" in *":$(BINDIR):"*) ;; *) \
 		echo; echo "  $(BINDIR) is not on your PATH; add it:"; echo "      export PATH=\"$(BINDIR):\$$PATH\"";; esac
 
-check: fmt vet test
+check: fmt vet cross test
+
+# The desks package is compiled into other people's programs, and they may
+# build without cgo for any of these. It has to keep building that way.
+cross:
+	@for os in darwin linux windows; do \
+		CGO_ENABLED=0 GOOS=$$os go vet ./desks/ || exit 1; \
+	done; echo "  cross ok (desks, no cgo: darwin linux windows)"
 
 test:
 	@go test ./...

@@ -77,7 +77,7 @@ func usable(img api.Image) bool {
 }
 
 func runHosts(ctx context.Context, s *Session, _ json.RawMessage) (Result, error) {
-	sh, shared := local.LoadShare()
+	sh, shared := s.home.LoadShare()
 	if len(s.reg.List()) == 0 && !shared {
 		return Result{}, errNoHosts
 	}
@@ -259,7 +259,7 @@ func (s *Session) attachLocal(ctx context.Context) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	sh, _ := local.LoadShare()
+	sh, _ := s.home.LoadShare()
 	d, err := t.d.Wait(ctx)
 	if err != nil {
 		return Result{}, err
@@ -295,7 +295,7 @@ func shareParts(sh local.Share) string {
 
 func runDeskList(ctx context.Context, s *Session, _ json.RawMessage) (Result, error) {
 	list := s.reg.List()
-	sh, shared := local.LoadShare()
+	sh, shared := s.home.LoadShare()
 	if len(list) == 0 && !shared {
 		return Result{}, errNoHosts
 	}
@@ -342,7 +342,7 @@ func runDeskList(ctx context.Context, s *Session, _ json.RawMessage) (Result, er
 			mark = "*"
 		}
 		state := "ready"
-		if local.PersonHasIt() {
+		if s.home.PersonHasIt() {
 			state += " (the user has it: wait)"
 		}
 		fmt.Fprintf(&b, "%s %s/%s — the user's own desktop, %s, shared until %s%s\n", mark, local.Host, local.ID, state, sh.Until.Format("15:04"), shareParts(sh))

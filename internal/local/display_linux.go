@@ -33,9 +33,9 @@ func init() {
 // call, so that a machine with nothing to drive fails when the desk is
 // opened, with the reason, and not on the first click — though on Wayland
 // only so far as can be done without asking the person at the screen.
-func newDisplay() (Display, error) {
+func newDisplay(st State) (Display, error) {
 	if waylandSession(os.Getenv) {
-		return sharedWayland()
+		return sharedWayland(st)
 	}
 	name, err := x11DisplayName(os.Getenv, func(p string) bool { _, err := os.Lstat(p); return err == nil })
 	if err != nil {
@@ -52,13 +52,14 @@ func newDisplay() (Display, error) {
 // it: the portal session, the question on the person's screen and the picture
 // belong to the process, and a desk per stream or tool call must not each ask
 // again. It is made once the portal has been found; until then each open
-// looks again.
+// looks again. Its restore token is kept in the State of whichever desk made
+// it.
 var (
 	waylandMu     sync.Mutex
 	waylandShared *wayland
 )
 
-func sharedWayland() (Display, error) {
+func sharedWayland(st State) (Display, error) {
 	waylandMu.Lock()
 	defer waylandMu.Unlock()
 	if waylandShared == nil {
@@ -66,6 +67,7 @@ func sharedWayland() (Display, error) {
 			return nil, err
 		}
 		waylandShared = newWayland(dbusPortal{}, startGst, wlClipboard(), dbusReady)
+		waylandShared.tokenFile = st.path(waylandTokenName)
 	}
 	return waylandShared, nil
 }
