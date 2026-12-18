@@ -23,10 +23,24 @@ import (
 
 // Host is one hollow host.
 type Host struct {
-	Name  string    `json:"name"`
-	URLs  []string  `json:"urls"`
-	Token string    `json:"token"`
-	Added time.Time `json:"added"`
+	// Name is what the host is called here, which is the user's to choose.
+	Name string `json:"name"`
+	// Hostname is what the hollow calls itself. It is how one of its
+	// addresses is told from another machine that happens to answer there,
+	// so it is kept apart from Name. Empty in a registry written before it
+	// was kept; the host is then taken to be called Name.
+	Hostname string    `json:"hostname,omitempty"`
+	URLs     []string  `json:"urls"`
+	Token    string    `json:"token"`
+	Added    time.Time `json:"added"`
+}
+
+// hostname is the name the hollow answers to.
+func (h Host) hostname() string {
+	if h.Hostname != "" {
+		return h.Hostname
+	}
+	return h.Name
 }
 
 // Dir is where bangboo keeps its state. BANGBOO_HOME moves it.
@@ -121,14 +135,15 @@ func (r *Registry) Get(name string) (Host, bool) {
 }
 
 // Code is a connect code for a host, the kind Add takes: every address the
-// registry has for it and its token, under the name it has here. It is the
-// way to carry a host to another machine or another registry.
+// registry has for it, its token, and the name the hollow calls itself —
+// not the one it was given here, which whoever adds the code chooses again.
+// It is the way to carry a host to another machine or another registry.
 func (r *Registry) Code(name string) (string, error) {
 	h, ok := r.Get(name)
 	if !ok {
 		return "", fmt.Errorf("no host called %q", name)
 	}
-	return client.Connect{URLs: h.URLs, Token: h.Token, Name: h.Name}.Encode(), nil
+	return client.Connect{URLs: h.URLs, Token: h.Token, Name: h.hostname()}.Encode(), nil
 }
 
 // Client is a client for a host, made once and kept, so the address it
@@ -142,7 +157,9 @@ func (r *Registry) Client(name string) (*client.Client, error) {
 	for _, h := range r.hosts {
 		if h.Name == name {
 			c := client.NewMulti(h.URLs, h.Token)
-			c.Name = h.Name
+			// The client asks each address who it is, and takes only the
+			// ones that say this.
+			c.Name = h.hostname()
 			r.clients[name] = c
 			return c, nil
 		}
@@ -182,7 +199,7 @@ func (r *Registry) Add(code, name string) (Host, error) {
 	if len(urls) == 0 {
 		return Host{}, errors.New("the code has only loopback addresses, and names another machine; mint one with an address this machine can reach: hollow connect --url http://HOST:7070")
 	}
-	h := Host{Name: name, URLs: urls, Token: c.Token, Added: time.Now().UTC().Truncate(time.Second)}
+	h := Host{Name: name, Hostname: c.Name, URLs: urls, Token: c.Token, Added: time.Now().UTC().Truncate(time.Second)}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	replaced := false
@@ -249,10 +266,15 @@ func sameMachine(name string) bool {
 	return strings.EqualFold(h, name)
 }
 
-// Reach reports which address of a host answers, or why none does.
+// Reach asks a host how it is, and reports the address that answered, or
+// why none did. It asks every time: the client takes a host's only address
+// on trust, and one it found answering earlier on memory.
 func (r *Registry) Reach(ctx context.Context, name string) (string, error) {
 	c, err := r.Client(name)
 	if err != nil {
+		return "", err
+	}
+	if _, err := c.Status(ctx); err != nil {
 		return "", err
 	}
 	return c.Reachable(ctx)

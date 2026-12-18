@@ -366,11 +366,11 @@ func cmdHost(ctx context.Context, args []string) error {
 		if len(args) != 2 {
 			return errors.New("usage: bangboo host code NAME")
 		}
-		h, ok := reg.Get(args[1])
-		if !ok {
-			return fmt.Errorf("no host called %q", args[1])
+		code, err := reg.Code(args[1])
+		if err != nil {
+			return err
 		}
-		fmt.Println(client.Connect{URLs: h.URLs, Token: h.Token, Name: h.Name}.Encode())
+		fmt.Println(code)
 		return nil
 	case "rm", "remove":
 		if len(args) != 2 {

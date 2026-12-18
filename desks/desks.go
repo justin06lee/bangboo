@@ -35,8 +35,9 @@ import (
 // server sends the same words when a client connects.
 const Instructions = tools.Instructions
 
-// Host is one hollow host in a registry: its name, the addresses it answers
-// at, and its token.
+// Host is one hollow host in a registry: the name it has here (Name), the
+// name the hollow calls itself (Hostname), the addresses it answers at, and
+// its token.
 type Host = hosts.Host
 
 // Found is a hollow that answered a Scan.
@@ -80,9 +81,10 @@ func OpenHosts(dir string) (*Hosts, error) {
 func (h *Hosts) Dir() string { return h.reg.Dir() }
 
 // Add puts a host in the registry from a connect code (`hollow connect`
-// prints one), replacing a host of the same name. With name empty it takes
-// the name in the code. "local" is refused: it is what the tools call the
-// user's own desktop.
+// prints one), replacing a host of the same name. name is what to call it
+// here, and may be anything without a slash or a space; empty takes the
+// hollow's own name from the code. "local" is refused: it is what the tools
+// call the user's own desktop.
 func (h *Hosts) Add(code, name string) (Host, error) { return h.reg.Add(code, name) }
 
 // Remove takes a host out of the registry.
@@ -95,11 +97,13 @@ func (h *Hosts) List() []Host { return h.reg.List() }
 func (h *Hosts) Get(name string) (Host, bool) { return h.reg.Get(name) }
 
 // Code is a connect code for a host already in the registry, the kind Add
-// takes: its addresses and its token, under the name it has here. It is how
-// a host is carried to another machine or another registry.
+// takes: its addresses, its token and the hollow's own name. The name it was
+// given here is not in it; whoever adds the code chooses again. It is how a
+// host is carried to another machine or another registry.
 func (h *Hosts) Code(name string) (string, error) { return h.reg.Code(name) }
 
-// Reach reports which of a host's addresses answers, or why none does.
+// Reach asks a host how it is, and reports the address that answered, or
+// why none did: unreachable, or reached and refusing the token.
 func (h *Hosts) Reach(ctx context.Context, name string) (string, error) {
 	return h.reg.Reach(ctx, name)
 }
